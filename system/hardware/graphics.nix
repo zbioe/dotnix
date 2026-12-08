@@ -8,6 +8,7 @@ let
   cfg = config.dotnix.hardware.graphics;
   drivers = lib.optional cfg.amd.enable "amdgpu" ++ lib.optional cfg.nvidia.enable "nvidia";
   inherit (lib) mkIf mkOption types;
+  offload = cfg.nvidia.prime.mode == "offload";
   busId = mkOption {
     type = types.str;
     default = "";
@@ -44,8 +45,17 @@ in
     nvidia = {
       enable = lib.mkEnableOption "NVIDIA GPUs (proprietary driver)";
       open = lib.mkEnableOption "NVIDIA's open kernel module (Turing and newer)";
-      # PRIME sync between the integrated GPU and the NVIDIA one
       prime = {
+        # sync: the NVIDIA GPU renders everything and stays on (X11 only).
+        # offload: the integrated one renders, the NVIDIA one powers off
+        # until a program asks for it (nvidia-offload), as on Wayland laptops
+        mode = mkOption {
+          type = types.enum [
+            "sync"
+            "offload"
+          ];
+          default = "sync";
+        };
         amdgpuBusId = busId;
         intelBusId = busId;
         nvidiaBusId = busId;
@@ -95,15 +105,16 @@ in
 
     hardware.nvidia = mkIf cfg.nvidia.enable {
       modesetting.enable = true;
-      powerManagement.enable = false;
-      powerManagement.finegrained = false;
+      # offload: suspended between uses (RTD3, Turing and newer)
+      powerManagement.enable = offload;
+      powerManagement.finegrained = offload;
       inherit (cfg.nvidia) open;
       nvidiaSettings = true;
       prime = {
-        sync.enable = true;
+        sync.enable = !offload;
         offload = {
-          enable = false;
-          enableOffloadCmd = false;
+          enable = offload;
+          enableOffloadCmd = offload;
         };
         inherit (cfg.nvidia.prime) amdgpuBusId intelBusId nvidiaBusId;
       };

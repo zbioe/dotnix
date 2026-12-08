@@ -55,10 +55,21 @@ let
 
 in
 {
-  options.dotnix.hardware.laptop.enable =
-    lib.mkEnableOption "laptop power management (TLP, power profiles)";
+  options.dotnix.hardware.laptop = {
+    enable = lib.mkEnableOption "laptop power management (TLP, power profiles)";
+    # Acer's charge limit isn't the kernel's (no charge_control_*_threshold):
+    # its firmware's health mode, through the acer-wmi-battery driver, stops
+    # charging at 80%
+    acerHealthMode.enable = lib.mkEnableOption "Acer's battery health mode (charging up to 80%)";
+  };
 
   config = lib.mkIf cfg.enable {
+    boot = lib.mkIf cfg.acerHealthMode.enable {
+      extraModulePackages = [ config.boot.kernelPackages.acer-wmi-battery ];
+      kernelModules = [ "acer_wmi_battery" ];
+      extraModprobeConfig = "options acer_wmi_battery enable_health_mode=1";
+    };
+
     services.tlp = {
       enable = true;
       pd.enable = true;

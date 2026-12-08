@@ -12,6 +12,7 @@
     ./bitcoin.nix
     ./kolide.nix
     ./1password.nix
+    ./intune.nix
     ./cache.nix
     ./install-test.nix
   ];
