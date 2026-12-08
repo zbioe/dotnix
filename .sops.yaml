@@ -3,6 +3,7 @@
 keys:
   - &zbioe age16tz3z9a0jety6e2ydphgqs46apyg5r8qm4wgzu20mh9zlem98vlqzx2zqj
   - &te age1tlfh3c82m3x4tg9pvvec53qm88fg7649vlvvwznjnj8xxml69pas2hdtwq
+  - &nt age138xyt08kz4ujnwek7fwzte89a3kmh2feqtsthx96mgyq2lyhs9yqhj6u2e
 creation_rules:
   # yours only (home-manager): LibreWolf's private settings, mail passwords,
   # the Lichess token
@@ -15,3 +16,4 @@ creation_rules:
       - age:
           - *zbioe
           - *te
+          - *nt
