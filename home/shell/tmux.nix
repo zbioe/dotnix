@@ -24,6 +24,7 @@ let
     (k "tmux" "PREFIX+SHIFT,f" "Hints over URLs, paths, hashes: letter copies, capital opens")
     (k "tmux" "PREFIX,y" "Copy the last command's output")
     (k "tmux" "PREFIX,w" "Copy tmux's buffer to the clipboard")
+    (k "tmux" "PREFIX,u" "Unwrap the clipboard (join wrapped paragraphs)")
     (k "tmux" "PREFIX+CTRL,y" "Paste tmux's buffer")
     (k "tmux" "PREFIX+SHIFT,s" "Type into every pane of the window (on/off)")
     (k "tmux" "PREFIX,m" "Mark the pane (@ brings it into this window)")
@@ -42,6 +43,7 @@ let
     (k "tmux copy mode" ",/" "Search down (? up; C-s, C-r; n, N again)")
     (k "tmux copy mode" ",v" "Select (V the line, C-Space too; R rectangle)")
     (k "tmux copy mode" ",y" "Copy to the clipboard (Y to the line's end; M-w)")
+    (k "tmux copy mode" "SHIFT,j" "Copy unwrapped (join wrapped paragraphs)")
     (k "tmux copy mode" ",Escape" "Drop the selection, or leave (q, i)")
     (k "tmux copy mode" ",h" "Move: h j k l, w b e, 0 ^ $, H M L, { } %; and C-n/p/f/b")
   ];
@@ -95,6 +97,28 @@ let
       }') || { tmux display "no command output here"; exit 0; }
     printf '%s' "$out" | ${pkgs.wl-clipboard}/bin/wl-copy
     tmux display "copied the last output ($(printf '%s\n' "$out" | wc -l) lines)"
+  '';
+
+  # unwrap TUI-wrapped paragraphs (hard newlines + left margin), keeping
+  # markdown blocks (blank lines, lists, quotes, tables, fenced/indented code)
+  unwrapCopy = pkgs.writeShellScript "tmux-unwrap-copy" ''
+    out=$(${pkgs.python3}/bin/python3 ${./tmux-unwrap.py})
+    [ -n "$out" ] || exit 0
+    printf '%s' "$out" | ${pkgs.wl-clipboard}/bin/wl-copy >/dev/null 2>&1
+    printf '%s' "$out" | tmux load-buffer -
+    tmux display "copied unwrapped"
+  '';
+
+  unwrapClipboard = pkgs.writeShellScript "tmux-unwrap-clipboard" ''
+    if ! raw=$(${pkgs.wl-clipboard}/bin/wl-paste -n 2>/dev/null) || [ -z "$raw" ]; then
+      tmux display "no text in clipboard"
+      exit 0
+    fi
+    out=$(printf '%s' "$raw" | ${pkgs.python3}/bin/python3 ${./tmux-unwrap.py})
+    [ -n "$out" ] || { tmux display "no text in clipboard"; exit 0; }
+    printf '%s' "$out" | ${pkgs.wl-clipboard}/bin/wl-copy >/dev/null 2>&1
+    printf '%s' "$out" | tmux load-buffer -
+    tmux display "unwrapped clipboard"
   '';
 in
 {
@@ -240,8 +264,10 @@ in
       bind -T copy-mode V send -X select-line
       bind -T copy-mode y send -X copy-pipe-and-cancel
       bind -T copy-mode Y send -X copy-pipe-end-of-line-and-cancel
+      bind -T copy-mode J send -X copy-pipe-and-cancel "${unwrapCopy}"
       bind -T copy-mode Escape if -F "#{selection_present}" { send -X clear-selection } { send -X cancel }
       bind -T copy-mode i send -X cancel
+      bind u run-shell "${unwrapClipboard}"
       bind r 'source-file ~/.config/tmux/tmux.conf; display "reloaded"'
       bind ^R send-keys 'direnv reload' Enter
 
