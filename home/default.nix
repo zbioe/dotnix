@@ -58,6 +58,8 @@
       node.enable = true;
       opencode.enable = true;
       aiMemory.enable = true;
+      # the work account in the work folders (~/.config/claude/work-dirs)
+      claude.enable = true;
     };
     desktop = {
       terminals = {

@@ -10,7 +10,10 @@ let
   cfg = config.dotnix.dev;
 in
 {
-  imports = [ ./ai-memory.nix ];
+  imports = [
+    ./ai-memory.nix
+    ./claude.nix
+  ];
 
   options.dotnix.dev = {
     enable = lib.mkEnableOption "the user's dev tools";
