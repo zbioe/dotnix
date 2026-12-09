@@ -102,6 +102,18 @@ let
         fi
       }
 
+      # keep the sudo timestamp fresh while a long build runs, so nh never
+      # falls back to the password-only askpass dialog after fingerprint auth
+      with_sudo_keepalive() {
+        ( while sleep 60; do /run/wrappers/bin/sudo -nv 2>/dev/null || exit 0; done ) &
+        local keep=$!
+        local rc=0
+        "$@" || rc=$?
+        kill "$keep" 2>/dev/null || true
+        wait "$keep" 2>/dev/null || true
+        return "$rc"
+      }
+
       # the job itself (systemd user unit $unit)
       run() {
         export SUDO_ASKPASS=${askpass} NH_ELEVATION_STRATEGY=${sudoAskpass}/bin/sudo NH_FLAKE=$flake
@@ -111,7 +123,7 @@ let
         # the kernel's in the cache, then sudo, first, so it isn't asked in
         # the middle of a long build; a pty for nh
         if ${kernelCached} "$flake" "$host" >"$log" 2>&1 && ${authenticate} &&
-          script -qefac "$steps" "$log" </dev/null >/dev/null; then
+          with_sudo_keepalive script -qefac "$steps" "$log" </dev/null >/dev/null; then
           ok=1
         fi
         took=$(( $(date +%s) - start ))
@@ -151,7 +163,7 @@ let
           echo "rebuild: already running"
           exit 1
         fi
-        if ${kernelCached} "$flake" "$host" && ${authenticate} && script -qefc "$steps" "$log"; then
+        if ${kernelCached} "$flake" "$host" && ${authenticate} && with_sudo_keepalive script -qefc "$steps" "$log"; then
           printf '\n\033[1;32m✔ system and home switched\033[0m\n'
         else
           printf '\n\033[1;31m✘ failed\033[0m · log: %s\n' "$log"
