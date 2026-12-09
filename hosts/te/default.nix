@@ -1,5 +1,10 @@
 # te: installed by dotnix-install on 2026-11-09
-{ unstable, ... }:
+{
+  lib,
+  pkgs,
+  unstable,
+  ...
+}:
 {
   imports = [
     ../common.nix
@@ -45,9 +50,10 @@
       loader = "limine";
       secureBoot.enable = true;
       tpm2.enable = true;
-      # its 64 GB zeroed on all cores and amdgpu loaded without ftrace's scan
-      # (-4 s); built by the kernel workflow, never here
-      fastKernel.enable = true;
+      # CrowdStrike Falcon's eBPF backend enters RFM on 7.3-zen (0xE00400AD);
+      # 6.18 LTS runs rfm-state=false straight from cache.nixos.org (no rebuild)
+      kernel = lib.mkForce pkgs.linuxPackages_6_18;
+      fastKernel.enable = false;
     };
     # its home, the first time (then `nh home switch`)
     core.homeActivation.enable = true;
@@ -64,8 +70,8 @@
       graphics.amd.compute.enable = true;
       # the 680M loads only these at boot (measured 2026-11-10)
       graphics.amd.initrdFirmware = [ "yellow_carp_*" ];
-      # its panel flickered faintly on some pages (2x32 GB DDR5 SODIMM)
-      graphics.amd.srLatencyFix.enable = true;
+      # off while on stock 6.18 LTS (avoid kernel rebuilds; try dcdebugmask=0x12 if panel flickers)
+      graphics.amd.srLatencyFix.enable = false;
     };
     storage = {
       # its partitions by label; the device (and swap size) only matter to
@@ -97,6 +103,7 @@
       # what it builds, for the other hosts (zbioe.cachix.org)
       cache.push.enable = true;
       kolide.enable = true;
+      crowdstrike.enable = true;
       onePassword.enable = true;
       # the phone, with AVNC's SSH tunnel
       wayvnc = {

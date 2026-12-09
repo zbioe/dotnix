@@ -11,6 +11,7 @@
     ./wayvnc.nix
     ./bitcoin.nix
     ./kolide.nix
+    ./crowdstrike.nix
     ./1password.nix
     ./intune.nix
     ./cache.nix
