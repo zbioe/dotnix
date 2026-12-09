@@ -116,6 +116,12 @@ in
     # can't be swapped on the unencrypted /boot
     secureBoot.enable = lib.mkEnableOption "Secure Boot (Limine and sbctl; see the README first)";
     tpm2.enable = lib.mkEnableOption "unlocking the disk with the TPM and a PIN (`dotnix-tpm2-enroll` once)";
+    windows = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "12345678-1234-1234-1234-123456789abc";
+      description = "PARTUUID of a Windows EFI System Partition to chainload from Limine.";
+    };
     kernel = mkOption {
       type = types.raw;
       default = pkgs.linuxPackages;
@@ -225,6 +231,11 @@ in
           # 12.9.1+: a key during the quiet second no longer leaves the menu blank
           package = unstable.limine;
           extraConfig = "quiet: yes";
+          extraEntries = lib.optionalString (cfg.windows != null) ''
+            /Windows
+                protocol: efi
+                path: guid(${cfg.windows}):/EFI/Microsoft/Boot/bootmgfw.efi
+          '';
           efiInstallAsRemovable = true;
           maxGenerations = 5;
           secureBoot = mkIf cfg.secureBoot.enable {
@@ -262,6 +273,10 @@ in
       {
         assertion = cfg.tpm2.enable -> cfg.secureBoot.enable;
         message = "dotnix.core.boot.tpm2 binds to Secure Boot (PCR 7): enable secureBoot first";
+      }
+      {
+        assertion = cfg.windows != null -> cfg.loader == "limine";
+        message = "dotnix.core.boot.windows needs loader = \"limine\"";
       }
     ];
 

@@ -24,6 +24,9 @@ in
     keys
     git
     gptfdisk
+    dosfstools
+    e2fsprogs
+    efibootmgr
     cryptsetup
     (callPackage ../pkgs/dotnix-key { })
     btrfs-progs

@@ -123,6 +123,12 @@ let
       coreutils
       util-linux
       cryptsetup
+      gptfdisk
+      parted
+      dosfstools
+      btrfs-progs
+      e2fsprogs
+      efibootmgr
       gnugrep
       gnused
       gawk
@@ -162,6 +168,38 @@ let
       [ -b "$disk" ] || die "not a disk: $disk"
       [ "$disk" != "/dev/$live" ] || die "that is the USB this ISO runs from"
 
+      # beside another OS: only the free space of the disk, the rest untouched
+      dual=false winuuid=""
+      echo
+      echo "Where on $disk:"
+      echo "  1) the whole disk, erased (default)"
+      echo "  2) the free space, beside what is installed (Windows): nothing existing is touched"
+      if [ "$(ask "Choice [1]:" 1)" = 2 ]; then
+        dual=true
+        ss=$(blockdev --getss "$disk")
+        first=$(sgdisk -F "$disk" | tail -n 1)
+        last=$(sgdisk -E "$disk" | tail -n 1)
+        [ ! -e /dev/disk/by-partlabel/dotnix-luks ] || die "this machine has dotnix partitions already: remove them first (or install on the whole disk)"
+        freegib=$(( (last - first + 1) * ss / 1073741824 ))
+        echo "Largest free space: ''${freegib} GiB (shrink the Windows partition first, leave it unallocated)"
+        # the Windows EFI partition: the one with its boot manager
+        while read -r p t; do
+          [ "$t" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || continue
+          mkdir -p /tmp/dotnix-winesp
+          if mount -o ro "$p" /tmp/dotnix-winesp 2>/dev/null; then
+            if [ -e /tmp/dotnix-winesp/EFI/Microsoft/Boot/bootmgfw.efi ]; then
+              winuuid=$(lsblk -no PARTUUID "$p")
+            fi
+            umount /tmp/dotnix-winesp
+          fi
+        done < <(lsblk -nrpo PATH,PARTTYPE "$disk")
+        if [ -n "$winuuid" ]; then
+          echo "Windows found: its boot entry goes in the menu (EFI partition $winuuid)"
+        else
+          echo "''${red}no Windows boot manager found on $disk: no Windows entry in the menu''${off}"
+        fi
+      fi
+
       host=$(ask "Name of this machine [dotnix]:" dotnix)
       [[ $host =~ ^[a-z][a-z0-9-]*$ ]] || die "use lowercase letters, digits and -"
       # a host of the flake again (a new disk, or the same one wiped): its
@@ -190,6 +228,9 @@ let
       ram=$(awk '/MemTotal/ { printf "%d", $2 / 1048576 + 0.5 }' /proc/meminfo)
       swap=$(ask "Swap in GiB [$ram]:" "$ram")
       [[ $swap =~ ^[0-9]+$ ]] || die "not a number: $swap"
+      if [ "$dual" = true ] && [ $((freegib - swap - 1)) -lt 40 ]; then
+        die "the free space (''${freegib} GiB) is too small: swap and the EFI partition take $((swap + 1)) GiB, the system wants at least 40 more"
+      fi
 
       while :; do
         read -rsp "Disk encryption password: " pw; echo
@@ -251,9 +292,12 @@ let
       echo "Hardware: $hw"
       [ "$secure" = false ] || echo "Secure Boot: Limine, signed with the keys of /var/lib/sbctl"
       if [ "$reinstall" = true ]; then
-        echo "''${bold}$disk''${off} ($(lsblk -dno SIZE "$disk")) will be ''${red}erased''${off}: $host again, swap ''${swap}G"
+        echo "''${bold}$disk''${off} ($(lsblk -dno SIZE "$disk")) will be ''${red}$([ "$dual" = true ] && echo "used in its free space" || echo erased)''${off}: $host again, swap ''${swap}G"
       else
-        echo "''${bold}$disk''${off} ($(lsblk -dno SIZE "$disk")) will be ''${red}erased''${off}: host $host, impermanence $impermanence, swap ''${swap}G"
+        echo "''${bold}$disk''${off} ($(lsblk -dno SIZE "$disk")) will be ''${red}$([ "$dual" = true ] && echo "used in its free space" || echo erased)''${off}: host $host, impermanence $impermanence, swap ''${swap}G"
+      fi
+      if [ "$dual" = true ]; then
+        echo "''${bold}Only the free space of $disk''${off} is used (3 new partitions: dotnix-efi, dotnix-swap, dotnix-luks): the others stay as they are"
       fi
       [ "$(ask "Type the disk path again to go on:" "")" = "$disk" ] || die "cancelled"
 
@@ -291,14 +335,22 @@ let
       umount -R /mnt 2>/dev/null || true
       cryptsetup close enc 2>/dev/null || true
 
+      # Limine with Secure Boot, and/or beside Windows (its menu entry)
       secureboot=""
-      if [ "$secure" = true ]; then
-        secureboot="core.boot = { loader = \"limine\"; secureBoot.enable = true; };"
-        # a TPM 2.0: the disk opens with it and a PIN too (dotnix-firstboot
-        # enrolls it, once Secure Boot is on)
-        if [ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" = 2 ]; then
-          secureboot="core.boot = { loader = \"limine\"; secureBoot.enable = true; tpm2.enable = true; };"
+      if [ "$secure" = true ] || [ "$dual" = true ]; then
+        bootcfg='loader = "limine";'
+        if [ "$secure" = true ]; then
+          bootcfg="$bootcfg secureBoot.enable = true;"
+          # a TPM 2.0: the disk opens with it and a PIN too (dotnix-firstboot
+          # enrolls it, once Secure Boot is on)
+          if [ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" = 2 ]; then
+            bootcfg="$bootcfg tpm2.enable = true;"
+          fi
         fi
+        if [ -n "$winuuid" ]; then
+          bootcfg="$bootcfg windows = \"$winuuid\";"
+        fi
+        secureboot="core.boot = { $bootcfg };"
       fi
       # generated once the disk is mounted
       echo "{ }" > "$flake/hosts/$host/hardware-configuration.nix"
@@ -361,9 +413,38 @@ let
       EOF
       fi
 
-      # erase, partition, encrypt and mount on /mnt
-      format=$(nix build --no-link --print-out-paths "path:$flake#nixosConfigurations.$host.config.system.build.destroyFormatMount")
-      "$format/bin/disko-destroy-format-mount" --yes-wipe-all-disks
+      if [ "$dual" = true ]; then
+        # only new partitions in the free space, formatted as system/storage/disk.nix
+        # wants them (the same labels, LUKS and subvolumes); nothing else is touched
+        ${mountAll}
+        sgdisk -n "0:$first:+1G" -t 0:EF00 -c 0:dotnix-efi "$disk"
+        sgdisk -n "0:0:+''${swap}G" -t 0:8200 -c 0:dotnix-swap "$disk"
+        sgdisk -n 0:0:0 -t 0:8309 -c 0:dotnix-luks "$disk"
+        partprobe "$disk" || true
+        udevadm settle
+        for l in efi swap luks; do
+          for _ in $(seq 20); do [ -b /dev/disk/by-partlabel/dotnix-$l ] && break; sleep 0.5; done
+          [ -b /dev/disk/by-partlabel/dotnix-$l ] || die "dotnix-$l did not show up"
+        done
+        mkfs.vfat -F 32 -n BOOT /dev/disk/by-partlabel/dotnix-efi
+        cryptsetup luksFormat --batch-mode --type luks2 --label dotnix \
+          --key-file /tmp/dotnix-luks.key /dev/disk/by-partlabel/dotnix-luks
+        cryptsetup open --allow-discards --key-file /tmp/dotnix-luks.key /dev/disk/by-partlabel/dotnix-luks enc
+        mkfs.btrfs -f -L dotnix /dev/mapper/enc
+        top=$(mktemp -d)
+        mount -o subvol=/ /dev/mapper/enc "$top"
+        for v in root home nix persist log nodatacow; do btrfs subvolume create "$top/$v"; done
+        chattr +C "$top/nodatacow"
+        mkdir -p "$top"/nodatacow/{docker,flatpak,waydroid,cloudflare-warp,bitcoind}
+        if [ "$impermanence" = true ]; then btrfs subvolume snapshot -r "$top/root" "$top/root-blank"; fi
+        umount "$top"
+        rmdir "$top"
+        mount_all
+      else
+        # erase, partition, encrypt and mount on /mnt
+        format=$(nix build --no-link --print-out-paths "path:$flake#nixosConfigurations.$host.config.system.build.destroyFormatMount")
+        "$format/bin/disko-destroy-format-mount" --yes-wipe-all-disks
+      fi
       shred -u /tmp/dotnix-luks.key
       # room for the install: the live system runs from RAM
       mkswap /dev/disk/by-partlabel/dotnix-swap
@@ -425,6 +506,14 @@ let
       # the first rebuild, by itself once online (system/core/home-activation.nix)
       touch "$flake/.git/dotnix-firstboot"
       chown -R 1000:100 /mnt/home/${username}
+
+      # beside Windows: NixOS first in the firmware's boot order (Limine's menu
+      # then offers Windows), or the machine would keep booting Windows
+      if [ "$dual" = true ]; then
+        efipart=$(readlink -f /dev/disk/by-partlabel/dotnix-efi)
+        efibootmgr -q -c -d "$disk" -p "$(cat "/sys/class/block/''${efipart##*/}/partition")" \
+          -L NixOS -l '\EFI\BOOT\BOOTX64.EFI' || echo "''${red}no firmware entry: pick NixOS in the firmware's boot menu''${off}"
+      fi
 
       # last: once the firmware has keys it may refuse this unsigned ISO
       if [ "$secure" = true ] && setup_mode; then

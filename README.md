@@ -104,6 +104,16 @@ A host installed before this layout: name its partitions
 (`sgdisk -c 2:dotnix-efi -c 3:dotnix-swap -c 4:dotnix-luks`), and zero any
 partition another OS left (`blkdiscard -z`, then remove its firmware entry).
 
+## Beside Windows
+
+`dotnix-install` asks whole disk or free space. Shrink Windows first (BitLocker
+off, `powercfg /h off`), leave the space unallocated. It adds three partitions
+there (`dotnix-efi`, `dotnix-swap`, `dotnix-luks`), touches nothing else, puts
+NixOS first in the firmware's boot order and writes
+`dotnix.core.boot.windows` (the Windows ESP's PARTUUID): Limine boots NixOS
+after its quiet second, any key shows the menu with Windows. Windows' clock:
+`reg add HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation /v RealTimeIsUniversal /t REG_DWORD /d 1 /f`.
+
 ## Secure Boot and TPM
 
 Limine signed with the host's own keys (`/persist/var/lib/sbctl`, in the
