@@ -1,5 +1,10 @@
 # nt: installed by dotnix-install on 2026-12-08
-{ lib, pkgs, ... }:
+{
+  lib,
+  pkgs,
+  unstable,
+  ...
+}:
 {
   imports = [
     ../common.nix
@@ -18,10 +23,12 @@
   dotnix = {
     core.user.passwordFile = "/persist/secrets/zbioe.passwd";
     # Amanda's account (`mkpasswd | sudo tee /persist/secrets/amanda.passwd`
-    # once), in GNOME laid out like Zorin OS, as on te
+    # once), in GNOME laid out like Zorin OS, with its browser as it comes
+    # (no Dark Reader, no theme bridge), as on te
     core.user.others.amanda = {
       description = "Amanda";
       passwordFile = "/persist/secrets/amanda.passwd";
+      packages = [ unstable.brave ];
     };
     desktop.gnome = {
       enable = true;
