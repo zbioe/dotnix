@@ -34,6 +34,7 @@ in
       with pkgs;
       [
         slack # work chat
+        teams-for-linux # Microsoft Teams
         telegram-desktop # Telegram
         (discord.override {
           withVencord = true;
