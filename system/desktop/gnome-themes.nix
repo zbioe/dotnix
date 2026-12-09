@@ -177,6 +177,53 @@ let
         background-color: ${base02};
       }
       .osd-window .level { -barlevel-active-background-color: ${base0D}; -barlevel-background-color: ${base02}; }
+
+      .dashtopanelMainPanel {
+        border: 1px solid ${base02};
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      }
+
+      .unlock-dialog { color: ${base05}; }
+      .unlock-dialog-clock { color: ${base05}; }
+      .unlock-dialog-clock-time {
+        color: ${base05};
+        font-weight: 600;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+      }
+      .unlock-dialog-clock-date, .unlock-dialog-clock-hint {
+        color: ${base04};
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.22);
+      }
+      .unlock-dialog .user-widget .user-widget-label { color: ${base05}; }
+      .unlock-dialog .user-widget .user-icon { background-color: ${base02}; color: ${base05}; }
+      .unlock-dialog .login-dialog-message-hint { color: ${base04}; }
+      .unlock-dialog .caps-lock-warning-label,
+      .unlock-dialog .login-dialog-message-warning { color: ${base08}; }
+      .unlock-dialog .login-dialog-prompt-entry {
+        background-color: ${base00};
+        color: ${base05};
+        border: 2px solid ${base02};
+        border-radius: 999px;
+        padding: 10px 18px;
+        caret-color: ${base0D};
+        selection-background-color: ${base0D};
+        selected-color: ${base00};
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+      }
+      .unlock-dialog .login-dialog-prompt-entry:focus {
+        border-color: ${base0D};
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+      }
+      .unlock-dialog .login-dialog-prompt-entry StLabel.hint-text { color: ${base04}; }
+      .unlock-dialog .cancel-button,
+      .unlock-dialog .switch-user-button {
+        background-color: ${base01};
+        color: ${base05};
+        border-radius: 999px;
+        border: 1px solid ${base02};
+      }
+      .unlock-dialog .cancel-button:hover,
+      .unlock-dialog .switch-user-button:hover { background-color: ${base02}; }
     '';
 
   # share/themes/nix-<id>: GTK from the index, the shell from here
@@ -270,7 +317,7 @@ let
       w $t/trans-use-custom-bg true
       w $t/trans-bg-color "$(str "$(color bg)")"
       w $t/trans-use-custom-opacity true
-      w $t/trans-panel-opacity 0.94
+      w $t/trans-panel-opacity 0.86
       w $t/dot-color-override true
       for n in 1 2 3 4; do w $t/dot-color-$n "$(str "$(color accent)")"; done
       w $t/focus-highlight-color "$(str "$(color accent)")"

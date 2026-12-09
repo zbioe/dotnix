@@ -36,6 +36,7 @@ let
       appindicator # tray icons
       desktop-icons-ng-ding # files on the desktop
       rounded-window-corners-reborn # round windows, as the rest
+      blur-my-shell # frosted glass panel, overview and lock screen
     ]
     ++ lib.optional config.dotnix.hardware.laptop.enable chargeLimit
     ++ cfg.gnome.extensions;
@@ -53,10 +54,8 @@ let
     "org.gnome.TextEditor.desktop"
     "org.gnome.Calculator.desktop"
   ];
-  # the taskbar as Windows 11's: the menu and the windows in the middle,
-  # the tray, the clock and the desktop's corner on the right; its own apps
-  # button gives way to the menu (keyed by monitor: by index, which it
-  # falls back to)
+  # left-aligned taskbar (Zorin / Windows 10 style): start menu and apps on the
+  # left, tray, clock and show-desktop on the right
   taskbar = lib.genAttrs [ "0" "1" "2" "3" ] (
     _:
     map
@@ -68,9 +67,16 @@ let
             "activitiesButton"
           ];
         position =
-          if element == "leftBox" || element == "showAppsButton" || element == "activitiesButton" then
+          if
+            lib.elem element [
+              "showAppsButton"
+              "activitiesButton"
+              "leftBox"
+              "taskbar"
+            ]
+          then
             "stackedTL"
-          else if element == "centerBox" || element == "taskbar" then
+          else if element == "centerBox" then
             "centered"
           else
             "stackedBR";
@@ -79,8 +85,8 @@ let
         "showAppsButton"
         "activitiesButton"
         "leftBox"
-        "centerBox"
         "taskbar"
+        "centerBox"
         "rightBox"
         "dateMenu"
         "systemMenu"
@@ -189,6 +195,8 @@ in
         # saved on their first run; the rest are defaults
         locks = [
           "/org/gnome/shell/extensions/dash-to-panel/panel-element-positions"
+          "/org/gnome/shell/extensions/dash-to-panel/panel-size"
+          "/org/gnome/shell/extensions/dash-to-panel/global-border-radius"
           "/org/gnome/shell/extensions/arcmenu/menu-layout"
           "/org/gnome/shell/extensions/arcmenu/menu-button-icon"
           "/org/gnome/shell/extensions/arcmenu/position-in-panel"
@@ -208,25 +216,42 @@ in
             hide-overview-on-startup = true;
             animate-appicon-hover = true;
             appicon-margin = lib.gvariant.mkInt32 4;
-            appicon-padding = lib.gvariant.mkInt32 6;
-            # floating, round, a little off the edges
-            panel-size = lib.gvariant.mkInt32 52;
+            appicon-padding = lib.gvariant.mkInt32 5;
+            # floating, rounded, matching the rest of the shell
+            panel-size = lib.gvariant.mkInt32 46;
             panel-side-margins = lib.gvariant.mkInt32 8;
             panel-top-bottom-margins = lib.gvariant.mkInt32 6;
-            global-border-radius = lib.gvariant.mkInt32 4;
+            global-border-radius = lib.gvariant.mkInt32 12;
+            dot-size = lib.gvariant.mkInt32 3;
             dot-style-focused = "DASHES";
             dot-style-unfocused = "DOTS";
+            focus-highlight = true;
+            focus-highlight-opacity = lib.gvariant.mkInt32 18;
           };
           "org/gnome/shell/extensions/arcmenu" = {
-            # Windows 11's menu, next to the windows in the middle
-            menu-layout = "11";
-            position-in-panel = "Center";
-            menu-border-radius = lib.gvariant.mkInt32 18;
+            # Zorin-style start menu, anchored on the left
+            menu-layout = "az";
+            position-in-panel = "Left";
+            menu-border-radius = lib.gvariant.mkInt32 16;
             menu-button-icon = logo;
-            menu-button-icon-size = lib.gvariant.mkInt32 28;
+            menu-button-icon-size = lib.gvariant.mkInt32 24;
             pinned-apps = map (id: [ (lib.gvariant.mkDictionaryEntry "id" id) ]) (
               pinned ++ [ "org.gnome.Settings.desktop" ]
             );
+          };
+          "org/gnome/shell/extensions/blur-my-shell/panel" = {
+            blur = true;
+            # keep dash-to-panel's themed background color over the blur
+            override-background = false;
+            static-blur = false;
+            corner-radius = lib.gvariant.mkInt32 12;
+          };
+          "org/gnome/shell/extensions/blur-my-shell/dash-to-panel".blur-original-panel = true;
+          "org/gnome/shell/extensions/blur-my-shell/lockscreen" = {
+            blur = true;
+            customize = true;
+            sigma = lib.gvariant.mkInt32 24;
+            brightness = 0.72;
           };
           "org/gnome/desktop/wm/preferences".button-layout = "appmenu:minimize,maximize,close";
           "org/gnome/mutter".center-new-windows = true;
