@@ -6,6 +6,11 @@ _final: prev: {
     patches = (old.patches or [ ]) ++ [ ./patches/foot-osc50-font.patch ];
   });
 
+  # don't wedge in VariantInProgress(Discarded) after a Cancelled test/apply
+  shikane = prev.shikane.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./patches/shikane-discarded-restart.patch ];
+  });
+
   noctalia-shell = noctalia.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ./patches/noctalia-workspace-label-map.patch

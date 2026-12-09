@@ -1,0 +1,17 @@
+--- a/src/daemon/state_machine.rs
++++ b/src/daemon/state_machine.rs
+@@ -172,8 +172,12 @@ impl<B: WlBackend> DaemonStateMachine<B> {
+         }
+ 
+         if let Some(heads) = self.backend.export_heads() {
+-            // If there is no relevant change, don't restart.
+-            if !self.pm.is_cache_outdated(&heads) {
++            // Only skip restarting from settled states: a Cancelled test/apply
++            // leaves self.state as VariantInProgress(Discarded) (or
++            // RestartAfterResponse), which would wedge on every future event.
++            if matches!(self.state, DSMState::NoVariantApplied | DSMState::VariantApplied(_))
++                && !self.pm.is_cache_outdated(&heads)
++            {
+                 debug!("No relevant change in heads detected. Not restarting.");
+                 return self.state.clone();
+             }

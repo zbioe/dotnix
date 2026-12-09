@@ -60,7 +60,7 @@ in
     ];
 
     # the screen lock locks Pass too (its own lock code: `pass-cli session create-lock`)
-    programs.noctalia.settings.hooks.session_locked = "${lib.getExe pw} lock";
+    programs.noctalia.settings.hooks.session_locked = [ "${lib.getExe pw} lock" ];
 
     dotnix.desktop.noctalia.plugins.pass = {
       src = ./plugin;

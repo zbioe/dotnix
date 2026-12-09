@@ -124,5 +124,13 @@ in
       };
       Install.WantedBy = [ "graphical-session.target" ];
     };
+
+    # DPMS off makes some HDMI monitors drop and re-assert HPD while asleep;
+    # shikane applying enable=true would wake the displays in a loop until
+    # unlock, when starting it again restores the saved arrangement
+    programs.noctalia.settings.hooks = lib.mkIf config.dotnix.desktop.noctalia.enable {
+      session_locked = [ "${pkgs.systemd}/bin/systemctl --user stop shikane.service" ];
+      session_unlocked = [ "${pkgs.systemd}/bin/systemctl --user start shikane.service" ];
+    };
   };
 }
