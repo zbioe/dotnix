@@ -391,20 +391,20 @@ in
         # links such as Proton's); credentials stay in the keyring, not here
         calendar.enabled = true;
 
-        # the lock screen over the wallpaper exactly as it is (its colors never
-        # leave the palette: no blur, no tint) and one quick fade in and out
+        # frosted glass lock screen: soft blur and tint keep the NixOS logo crisp
+        # while giving the widgets contrast, and DND hides notifications while locked
         lockscreen = {
-          blur_intensity = 0.0;
-          tint_intensity = 0.0;
+          blur_intensity = 0.22;
+          tint_intensity = 0.14;
+          dnd = true;
           transition = [ "fade" ];
-          transition_duration = 400;
+          transition_duration = 350;
         };
 
         # The lock screen, per output (the laptop's, the AOC turned sideways):
-        # a large thin clock with the date under it up top, a slim pill to
-        # type in with a hint that the finger works too, what's playing at
-        # the bottom left (only while something plays) and suspend, restart
-        # and power off as plain icons at the bottom right
+        # clock and date inside the NixOS snowflake's center hole, login pill
+        # cleanly below the logo (never covering it), media at the bottom left
+        # and power actions at the bottom right
         lockscreen_widgets =
           let
             pill = {
@@ -429,7 +429,7 @@ in
               font_family = font;
               center_text = true;
               background = false;
-              shadow = false;
+              shadow = true;
             };
             icon = glyph: command: {
               inherit glyph command;
@@ -437,9 +437,6 @@ in
               background = false;
               color = "on_surface";
             };
-            # one centered column: the time, the date, the field to type in
-            # (just the pill, no bar around it) and how to unlock under it;
-            # what's playing floats at the bottom while something plays
             # placed for this output's size: without it noctalia rescales them
             # and saves its own copy, which then wins over this config
             screen =
@@ -459,34 +456,32 @@ in
                   }
                 )
                 {
+                  # below the snowflake's bottom edge (half-height 250 px on 1920x1080)
                   "lockscreen-login-box@${name}" = {
                     type = "login_box";
                     output = name;
                     cx = w / 2.0;
-                    cy = h / 2.0 + 120.0;
+                    cy = h / 2.0 + 345.0 * k;
                     settings = {
                       layout = "compact";
                       background_opacity = 0.0;
                       input_opacity = 0.92;
                       input_radius = 32.0;
                       center_password_text = true;
-                      show_password_reveal = false;
+                      show_password_reveal = true;
                       show_login_button = false;
-                      # no hints nor layout chip: errors and Caps Lock still show
-                      show_unlock_hint = false;
-                      show_keyboard_layout = false;
+                      show_unlock_hint = true;
+                      show_keyboard_layout = true;
                     };
                   };
-                  # the time and date inside the round hole in the wallpaper's
-                  # snowflake (99 px of radius on its 1920x1080, scaled to cover
-                  # the output, k), in the logo's own dark color
-                  "lockscreen-clock@${name}" = at name (w / 2.0) (h / 2.0 - 15.0 * k) (180.0 * k) (64.0 * k) "clock" (
+                  # time and date centered inside the snowflake's inner hole (99 px radius)
+                  "lockscreen-clock@${name}" = at name (w / 2.0) (h / 2.0 - 16.0 * k) (180.0 * k) (64.0 * k) "clock" (
                     clock "{:%H:%M}" "Geist SemiBold" "on_surface"
                   );
-                  "lockscreen-date@${name}" = at name (w / 2.0) (h / 2.0 + 35.0 * k) (170.0 * k) (22.0 * k) "clock" (
+                  "lockscreen-date@${name}" = at name (w / 2.0) (h / 2.0 + 34.0 * k) (170.0 * k) (22.0 * k) "clock" (
                     clock "{:%a, %d %b}" "Geist Medium" "on_surface"
                   );
-                  "lockscreen-media@${name}" = at name (w / 2.0) (h - 110.0) 460.0 96.0 "media_player" (
+                  "lockscreen-media@${name}" = at name 254.0 (h - 72.0) 460.0 96.0 "media_player" (
                     pill // { hide_when_no_media = true; }
                   );
                   "lockscreen-suspend@${name}" = at name (w - 168.0) (h - 56.0) 48.0 48.0 "button" (

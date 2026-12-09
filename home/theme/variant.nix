@@ -198,10 +198,13 @@ let
       background-color: ${base00};
       background-image: url("file:///var/lib/dotnix-gdm/wallpaper.png");
       background-size: cover;
-      background-position: center;
     }
-    #panel, #panel.login-screen { background-color: transparent; }
-    #panel .panel-button, #panel.login-screen .panel-button { color: ${base05}; }
+    #panel, #panel.login-screen, #panel.unlock-screen { background-color: transparent; }
+    #panel .panel-button,
+    #panel.login-screen .panel-button,
+    #panel.unlock-screen .panel-button,
+    #panel.login-screen .panel-button.clock-display,
+    #panel.unlock-screen .panel-button.clock-display { color: ${base05}; }
 
     /* gnome-shell paints the dialog for a dark screen whatever the
        stylesheet (near-white text): the palette's, with its selectors so
@@ -218,27 +221,36 @@ let
     .unlock-dialog .caps-lock-warning-label,
     .unlock-dialog .login-dialog-message-warning { color: ${base08}; }
 
-    /* the accounts: cards on the wallpaper */
+    /* the accounts: cards on the wallpaper (inset shadow only: the
+       scroll view's vfade clips any outer shadow into a dark square behind
+       the rounded corners) */
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item,
     .login-dialog .login-dialog-auth-list-item {
       color: ${base05};
       background-color: ${base01};
       border-radius: 18px;
       padding: 12px 16px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+      box-shadow: inset 0 0 0 1px ${base02};
     }
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:hover,
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:active,
+    .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:active:hover,
     .login-dialog .login-dialog-auth-list-item:hover,
-    .login-dialog .login-dialog-auth-list-item:active {
+    .login-dialog .login-dialog-auth-list-item:active,
+    .login-dialog .login-dialog-auth-list-item:active:hover {
       color: ${base05};
       background-color: ${base02};
     }
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:selected,
+    .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:selected:hover,
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:focus,
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:focus:hover,
+    .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:active:focus,
     .login-dialog .login-dialog-auth-list-item:selected,
-    .login-dialog .login-dialog-auth-list-item:focus {
+    .login-dialog .login-dialog-auth-list-item:selected:hover,
+    .login-dialog .login-dialog-auth-list-item:focus,
+    .login-dialog .login-dialog-auth-list-item:focus:hover,
+    .login-dialog .login-dialog-auth-list-item:active:focus {
       color: ${base05};
       background-color: ${base02};
       box-shadow: inset 0 0 0 2px ${base0D} !important;
@@ -246,15 +258,23 @@ let
     .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:logged-in .user-icon {
       border-color: ${base0D};
     }
+    .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:logged-in .user-icon StIcon {
+      background-color: ${base02};
+    }
     .login-dialog-not-listed-button,
     .login-dialog-not-listed-button:hover,
     .login-dialog-not-listed-button:focus,
-    .login-dialog-not-listed-button:active {
+    .login-dialog-not-listed-button:focus:hover,
+    .login-dialog-not-listed-button:active,
+    .login-dialog-not-listed-button:active:hover,
+    .login-dialog-not-listed-button:active:focus {
       color: ${base04};
       background-color: transparent;
+      box-shadow: none !important;
     }
     .login-dialog-not-listed-button:hover,
-    .login-dialog-not-listed-button:focus { color: ${base05}; }
+    .login-dialog-not-listed-button:focus,
+    .login-dialog-not-listed-button:focus:hover { color: ${base05}; }
 
     .login-dialog .login-dialog-prompt-entry,
     .unlock-dialog .login-dialog-prompt-entry {
