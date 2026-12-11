@@ -33,6 +33,9 @@ in
           main = {
             term = "xterm-256color";
           };
+          # URL mode copies too (Ctrl+Shift+O opens): hints over the links,
+          # OSC 8 ones whole even where the text wraps (Claude Code's)
+          key-bindings.show-urls-copy = "Control+Shift+y";
         };
       };
       alacritty = {
