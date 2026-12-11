@@ -1,4 +1,8 @@
-"""Unwrap TUI-wrapped paragraphs while preserving markdown structure."""
+"""Unwrap TUI-wrapped paragraphs while preserving markdown structure.
+
+Also undoes what Claude Code draws: the bar before a quote's lines, the dot
+before a reply, and URLs cut where they reached the screen's edge.
+"""
 
 import re
 import sys
@@ -9,6 +13,9 @@ HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 HR_RE = re.compile(r"^\s*(?:[-*_]\s*){3,}$|^\s*[─━═]{3,}\s*$")
 QUOTE_RE = re.compile(r"^(\s*(?:>\s*)+)(.*)$")
 TABLE_RE = re.compile(r"^\s*[|│┌┐└┘├┤┬┴┼╭╮╰╯]")
+BAR_RE = re.compile(r"^(\s*)[▎▍▌▏┃](?: |$)")
+BULLET_RE = re.compile(r"^(\s*)[⏺●] ")
+URL_RE = re.compile(r"(?:[a-z][a-z0-9+.-]*://|www\.)\S+$", re.IGNORECASE)
 
 
 def strip_margin(line: str, margin: int) -> str:
@@ -18,16 +25,45 @@ def strip_margin(line: str, margin: int) -> str:
     return line[min(lead, margin) :]
 
 
+def undecorate(lines: list[str]) -> list[str]:
+    """The quote bars and the reply's dot become spaces (same column)."""
+    out = []
+    first = True
+    for line in lines:
+        m = BAR_RE.match(line)
+        if m:
+            line = m.group(1) + "  " + line[m.end() :]
+        elif first:
+            m = BULLET_RE.match(line)
+            if m:
+                line = m.group(1) + "  " + line[m.end() :]
+        if line.strip():
+            first = False
+        out.append(line.rstrip(" \t"))
+    return out
+
+
+def join(prev: str, cur: str, prev_full: bool) -> str:
+    """A URL cut at the screen's edge goes on without a space."""
+    if prev_full and URL_RE.search(prev) and cur and not cur[0].isspace():
+        return prev + cur
+    return prev + " " + cur
+
+
 def unwrap(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    lines = [line.rstrip(" \t") for line in text.splitlines()]
+    raw = [line.rstrip(" \t") for line in text.splitlines()]
+    # the screen's width: a line that filled it was cut there, mid-word
+    # when the word (a URL) didn't fit in what was left
+    width = max((len(line) for line in raw), default=0)
+    rows = list(zip(undecorate(raw), (len(line) >= width - 1 for line in raw)))
 
-    while lines and not lines[0]:
-        lines.pop(0)
-    while lines and not lines[-1]:
-        lines.pop()
+    while rows and not rows[0][0]:
+        rows.pop(0)
+    while rows and not rows[-1][0]:
+        rows.pop()
 
-    non_empty = [line for line in lines if line]
+    non_empty = [line for line, _ in rows if line]
     if not non_empty:
         return ""
 
@@ -37,14 +73,16 @@ def unwrap(text: str) -> str:
     else:
         margin = min(indents)
 
-    lines = [strip_margin(line, margin) for line in lines]
-
     out: list[str] = []
     in_fence: str | None = None
     mode = "none"
     quote_depth = 0
+    prev_full = False
 
-    for line in lines:
+    for line, full in rows:
+        line = strip_margin(line, margin)
+        was_full, prev_full = prev_full, full
+
         if in_fence is not None:
             out.append(line)
             stripped = line.lstrip(" ")
@@ -86,7 +124,7 @@ def unwrap(text: str) -> str:
                 out.append(line)
                 mode = "none"
             elif mode == "quote" and quote_depth == depth:
-                out[-1] = out[-1] + " " + body
+                out[-1] = join(out[-1], body, was_full)
             else:
                 out.append(line)
                 mode = "quote"
@@ -110,7 +148,7 @@ def unwrap(text: str) -> str:
             continue
 
         if mode in ("para", "list"):
-            out[-1] = out[-1] + " " + line.strip()
+            out[-1] = join(out[-1], line.strip(), was_full)
         else:
             out.append(line.strip())
             mode = "para"

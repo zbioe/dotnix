@@ -25,6 +25,7 @@ let
     (k "tmux" "PREFIX,y" "Copy the last command's output")
     (k "tmux" "PREFIX,w" "Copy tmux's buffer to the clipboard")
     (k "tmux" "PREFIX,u" "Unwrap the clipboard (join wrapped paragraphs)")
+    (k "tmux" "PREFIX,o" "The pane's links, whole: Enter copies, C-o opens")
     (k "tmux" "PREFIX+CTRL,y" "Paste tmux's buffer")
     (k "tmux" "PREFIX+SHIFT,s" "Type into every pane of the window (on/off)")
     (k "tmux" "PREFIX,m" "Mark the pane (@ brings it into this window)")
@@ -100,13 +101,37 @@ let
   '';
 
   # unwrap TUI-wrapped paragraphs (hard newlines + left margin), keeping
-  # markdown blocks (blank lines, lists, quotes, tables, fenced/indented code)
+  # markdown blocks (blank lines, lists, quotes, tables, fenced/indented code);
+  # Claude Code's quote bars and reply dot go, its cut URLs are joined
   unwrapCopy = pkgs.writeShellScript "tmux-unwrap-copy" ''
     out=$(${pkgs.python3}/bin/python3 ${./tmux-unwrap.py})
     [ -n "$out" ] || exit 0
     printf '%s' "$out" | ${pkgs.wl-clipboard}/bin/wl-copy >/dev/null 2>&1
     printf '%s' "$out" | tmux load-buffer -
     tmux display "copied unwrapped"
+  '';
+
+  # the pane's links in a popup, newest first: hyperlinks whole (Claude
+  # Code's, whatever their text shows) and URLs put back together where
+  # they were cut at the edge
+  links = pkgs.writeShellScript "tmux-links" ''
+    pane=$(tmux display -p '#{pane_id}')
+    width=$(tmux display -p -t "$pane" '#{pane_width}')
+    list=$(tmux capture-pane -p -e -J -S -5000 -t "$pane" | ${pkgs.python3}/bin/python3 ${./tmux-links.py} "$width")
+    [ -n "$list" ] || { tmux display "no links in this pane"; exit 0; }
+    out=$(printf '%s\n' "$list" | ${pkgs.fzf}/bin/fzf --reverse --no-sort \
+      --prompt 'link> ' --header 'enter copies · ctrl-o opens' --expect ctrl-o) || exit 0
+    key=$(printf '%s\n' "$out" | sed -n 1p)
+    link=$(printf '%s\n' "$out" | sed -n 2p)
+    [ -n "$link" ] || exit 0
+    if [ "$key" = ctrl-o ]; then
+      setsid -f ${pkgs.xdg-utils}/bin/xdg-open "$link" >/dev/null 2>&1
+      tmux display "opened $link"
+    else
+      printf '%s' "$link" | ${pkgs.wl-clipboard}/bin/wl-copy
+      printf '%s' "$link" | tmux load-buffer -
+      tmux display "copied $link"
+    fi
   '';
 
   unwrapClipboard = pkgs.writeShellScript "tmux-unwrap-clipboard" ''
@@ -268,6 +293,7 @@ in
       bind -T copy-mode Escape if -F "#{selection_present}" { send -X clear-selection } { send -X cancel }
       bind -T copy-mode i send -X cancel
       bind u run-shell "${unwrapClipboard}"
+      bind o display-popup -E -w 90% -h 50% "${links}"
       bind r 'source-file ~/.config/tmux/tmux.conf; display "reloaded"'
       bind ^R send-keys 'direnv reload' Enter
 
