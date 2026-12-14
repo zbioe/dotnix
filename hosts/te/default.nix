@@ -42,6 +42,8 @@
       passwordFile = "/persist/secrets/amanda.passwd";
       packages = [ unstable.brave ];
     };
+    # straight into this account at boot: the disk's unlock is the login
+    desktop.autoLogin = true;
     desktop.gnome = {
       enable = true;
       windowsLike = [ "amanda" ];
