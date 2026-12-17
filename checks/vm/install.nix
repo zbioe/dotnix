@@ -26,6 +26,9 @@ let
 in
 {
   name = "dotnix-install";
+  # Copying both nixpkgs trees and the desktop over 9p can exhaust the
+  # driver's one-hour limit before the first boot.
+  globalTimeout = 3 * 60 * 60;
 
   node = {
     inherit specialArgs;
@@ -48,6 +51,8 @@ in
           rootDevice = "/dev/vdb";
           fileSystems."/".autoFormat = true;
           useEFIBoot = true;
+          # Larger transfers from the host store (16 KiB by default).
+          msize = 256 * 1024;
           memorySize = 8 * 1024;
           cores = 6;
           tpm.enable = true;

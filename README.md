@@ -164,7 +164,7 @@ image. Boot a real image on the intended hardware before relying on it.
 nix flake check            # hosts evaluate, tests, fonts, format, lint
 nix build .#disk-test      # and the other *-test: VM tests, run by CI
 nix run .#iso-closure      # the full ISO installs a host offline (~3 min)
-nix build .#install-test   # dotnix-install end to end (~45 min, 8 GB): not in CI
+nix build .#install-test   # dotnix-install end to end (up to 3 hours, 8 GiB guest): not in CI
 ```
 
 `nix develop` (or direnv) installs the format and lint checks as a git hook.
