@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  unstable,
   ...
 }:
 let
@@ -9,6 +10,7 @@ let
   # shortcuts panel (home/desktop/mango): "MODS,key" like mango's, PREFIX
   # being C-q
   k = group: key: desc: { inherit group key desc; };
+  mermaid = pkgs.callPackage ../../pkgs/mermaid { inherit unstable; };
   keys = [
     (k "tmux" "PREFIX,c" "New window (in the pane's folder)")
     (k "tmux" "PREFIX,h" "Split side by side")
@@ -25,6 +27,7 @@ let
     (k "tmux" "PREFIX,y" "Copy the last command's output")
     (k "tmux" "PREFIX,w" "Copy tmux's buffer to the clipboard")
     (k "tmux" "PREFIX,u" "Unwrap the clipboard (join wrapped paragraphs)")
+    (k "tmux" "PREFIX+SHIFT,g" "View the latest Mermaid diagram (+/- zoom, hjkl pan)")
     (k "tmux" "PREFIX,o" "The pane's links, whole: Enter copies, C-o opens")
     (k "tmux" "PREFIX+CTRL,y" "Paste tmux's buffer")
     (k "tmux" "PREFIX+SHIFT,s" "Type into every pane of the window (on/off)")
@@ -293,6 +296,8 @@ in
       bind -T copy-mode Escape if -F "#{selection_present}" { send -X clear-selection } { send -X cancel }
       bind -T copy-mode i send -X cancel
       bind u run-shell "${unwrapClipboard}"
+      # Sixel reaches Foot in a window. The popup drops the image.
+      bind G run-shell 'tmux new-window -n Mermaid "${lib.getExe mermaid} --view --pane #{pane_id} || read -r _"'
       bind o display-popup -E -w 90% -h 50% "${links}"
       bind r 'source-file ~/.config/tmux/tmux.conf; display "reloaded"'
       bind ^R send-keys 'direnv reload' Enter

@@ -46,6 +46,11 @@ lib.mapAttrs' (
     bash ${./updates.sh} ${../home/desktop/updates/apply.sh}
     touch $out
   '';
+  mermaid = pkgs.runCommand "mermaid-tests" { } ''
+    cd ${../pkgs/mermaid}
+    ${pkgs.python3}/bin/python3 -B -m unittest
+    touch $out
+  '';
   doctor = pkgs.runCommand "doctor-tests" { } ''
     cd ${../pkgs/dotnix}
     ${pkgs.python3}/bin/python3 -B -m unittest

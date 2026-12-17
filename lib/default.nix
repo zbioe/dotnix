@@ -173,6 +173,7 @@ in
     iso-full = self.nixosConfigurations.full-iso.config.system.build.isoImage;
     iso-minimal = self.nixosConfigurations.minimal-iso.config.system.build.isoImage;
     dotnix = pkgs.callPackage ../pkgs/dotnix { };
+    mermaid = pkgs.callPackage ../pkgs/mermaid { inherit unstable; };
     dotnix-key = pkgs.callPackage ../pkgs/dotnix-key { };
     usb-stick = pkgs.callPackage ../pkgs/usb-stick { };
     pam-either = pkgs.callPackage ../pkgs/pam-either { };

@@ -22,6 +22,7 @@ in
         tetex # LaTeX distribution
         ghostscript # PostScript and PDF
         poppler-utils # PDF utilities
+        (pkgs.callPackage ../../pkgs/mermaid { inherit unstable; })
         (mermaid-cli.override { inherit (unstable) chromium; }) # diagrams from text, on the browser's chromium
         haskellPackages.commonmark-cli # markdown formatter
       ]

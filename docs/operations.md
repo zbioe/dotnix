@@ -62,3 +62,22 @@ the locked disk. Disabling the option does not encrypt an existing keyring.
 5. If no generation boots, start the recovery ISO, use `dotnix-mount` and
    inspect `/mnt` before entering with `nixos-enter --root /mnt`. For file
    recovery, restore to a separate directory and compare before replacing data.
+
+## Mermaid in the terminal
+
+In tmux press **Ctrl+Q**, then **Shift+G**. The latest diagram in the pane
+opens in a temporary window. Use **+** and **-** to zoom, **h j k l** to pan,
+**0** to fit and **q** to return. Foot displays the image via Sixel.
+
+If a tool such as Codex prints the source instead of a diagram, leave the
+source in the pane and use the shortcut. For a clipped source, copy the
+full block and run `mermaid --clipboard --view`. Files and stdin work too.
+
+```sh
+mermaid graph.mmd
+mermaid --view notes.md
+printf 'graph TD\n A --> B\n' | mermaid
+```
+
+Markdown files use the last fenced Mermaid block. The viewer runs the local
+Mermaid CLI and removes temporary files when it exits.
