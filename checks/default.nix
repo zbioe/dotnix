@@ -2,6 +2,7 @@
 # tests, fonts, formatting, dead code and the Lua and Python linters
 {
   self,
+  referenceHome,
   pkgs,
   lib,
 }:
@@ -11,9 +12,10 @@ let
   # without the GTK4 swap (system/desktop, lib/default.nix): replaceDependencies
   # needs the whole closure built to evaluate, the rest of the host doesn't
   unswapped =
-    host:
+    name: host:
     host.extendModules {
-      specialArgs.homeActivation = self.homeConfigurations.te.config.home.activationPackage;
+      specialArgs.homeActivation =
+        (self.homeConfigurations.${name} or referenceHome).config.home.activationPackage;
       modules = [ { system.replaceDependencies.replacements = lib.mkForce [ ]; } ];
     };
   sources =
@@ -31,7 +33,9 @@ let
 in
 lib.mapAttrs' (
   name: host:
-  lib.nameValuePair "system-${name}" (evaluates name (unswapped host).config.system.build.toplevel)
+  lib.nameValuePair "system-${name}" (
+    evaluates name (unswapped name host).config.system.build.toplevel
+  )
 ) self.nixosConfigurations
 // lib.mapAttrs' (
   name: home: lib.nameValuePair "home-${name}" (evaluates name home.config.home.activationPackage)

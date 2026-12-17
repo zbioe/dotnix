@@ -49,6 +49,7 @@ in
       type = types.nullOr (types.enum [ "fcitx5" ]);
       default = null;
     };
+    passwordlessLoginKeyring = lib.mkEnableOption "an unencrypted login keyring on first use";
     secrets = mkOption {
       type = types.nullOr (types.enum [ "gnome-keyring" ]);
       default = null;

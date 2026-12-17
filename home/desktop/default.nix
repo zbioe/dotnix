@@ -80,6 +80,33 @@
       '';
     };
 
+    # The disk is already encrypted (LUKS): keep the login keyring without a
+    # password so fingerprint login (gdm-fingerprint, which passes no password
+    # to pam_gnome_keyring) never prompts to unlock it, and password logins
+    # don't recreate an encrypted one behind our back.
+    home.activation.passwordlessLoginKeyring =
+      lib.mkIf
+        (
+          osConfig.dotnix.desktop.secrets == "gnome-keyring"
+          && osConfig.dotnix.desktop.passwordlessLoginKeyring
+        )
+        (
+          lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            dir="${config.xdg.dataHome}/keyrings"
+            if [ ! -e "$dir/login.keyring" ] && [ ! -L "$dir/login.keyring" ]; then
+              mkdir -p -m 0700 "$dir"
+              install -m 0600 /dev/stdin "$dir/login.keyring" <<'EOF'
+            [keyring]
+            display-name=Login
+            ctime=0
+            mtime=0
+            lock-on-idle=false
+            lock-after=false
+            EOF
+            fi
+          ''
+        );
+
     xdg.configFile."kdeglobals".text = ''
       [UiSettings]
       ColorScheme=qt6ct

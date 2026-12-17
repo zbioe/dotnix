@@ -34,7 +34,11 @@ let
         enable = true;
         settings.config = "statix.toml";
       };
-      stylua.enable = true;
+      stylua = {
+        enable = true;
+        types = lib.mkForce [ "file" ];
+        files = lib.mkForce "\\.luau?$";
+      };
       ruff.enable = true;
     };
   };
@@ -55,8 +59,8 @@ let
     inherit (inputs) bwt base16;
     inherit (home.packages.${system}) home-manager;
     home-module = home.nixosModules.home-manager;
-    # the home every host shares, activated at boot by new installs and the live ISO
-    homeActivation = self.homeConfigurations.te.activationPackage;
+    # Offline installs and the live ISO use the hardware-neutral reference.
+    homeActivation = referenceHome.activationPackage;
     # every host's home, for what a host does with its own (system/services/cache.nix)
     homes = self.homeConfigurations;
   };
@@ -78,13 +82,12 @@ let
     };
 
   mkHome =
-    name:
+    osConfig:
     let
       homePkgs = import nixpkgs {
         inherit system;
         overlays = [ (import ../overlays { inherit noctalia; }) ];
       };
-      osConfig = self.nixosConfigurations.${name}.config;
       hm = home.lib.homeManagerConfiguration {
         pkgs = homePkgs;
         extraSpecialArgs = {
@@ -125,9 +128,10 @@ let
 
   # the live system of the full ISO and of install-test (iso/live.nix)
   installReference = mkHost [ ../iso/reference.nix ];
+  referenceHome = mkHome installReference.config;
   liveArgs = specialArgs // {
     dotnix = self;
-    inherit installReference;
+    inherit installReference referenceHome;
   };
   # a host dotnix-install would write, as it is and before the GTK4 swap
   # (what evaluating it builds): `nix run .#iso-closure` checks both build
@@ -138,25 +142,32 @@ let
   };
 in
 {
-  nixosConfigurations = lib.genAttrs hostNames (name: mkHost [ ../hosts/${name} ]) // {
-    # recovery: a console, the disk tools and dotnix-install/-mount
-    minimal-iso = lib.nixosSystem {
-      inherit system specialArgs;
-      modules = [
-        "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-        ../iso
-        ../iso/tools.nix
-      ];
+  nixosConfigurations =
+    lib.genAttrs hostNames (
+      name:
+      (mkHost [ ../hosts/${name} ]).extendModules {
+        specialArgs.homeActivation = self.homeConfigurations.${name}.activationPackage;
+      }
+    )
+    // {
+      # recovery: a console, the disk tools and dotnix-install/-mount
+      minimal-iso = lib.nixosSystem {
+        inherit system specialArgs;
+        modules = [
+          "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+          ../iso
+          ../iso/tools.nix
+        ];
+      };
+      # this whole setup, live from USB and installable
+      full-iso = lib.nixosSystem {
+        inherit system;
+        specialArgs = liveArgs;
+        modules = baseModules ++ [ ../iso/full.nix ];
+      };
     };
-    # this whole setup, live from USB and installable
-    full-iso = lib.nixosSystem {
-      inherit system;
-      specialArgs = liveArgs;
-      modules = baseModules ++ [ ../iso/full.nix ];
-    };
-  };
 
-  homeConfigurations = lib.genAttrs hostNames mkHome;
+  homeConfigurations = lib.genAttrs hostNames (name: mkHome self.nixosConfigurations.${name}.config);
 
   packages.${system} = {
     iso-full = self.nixosConfigurations.full-iso.config.system.build.isoImage;
@@ -193,9 +204,18 @@ in
     );
   };
 
-  checks.${system} = import ../checks { inherit self pkgs lib; } // {
-    pre-commit = hooks;
-  };
+  checks.${system} =
+    import ../checks {
+      inherit
+        self
+        pkgs
+        lib
+        referenceHome
+        ;
+    }
+    // {
+      pre-commit = hooks;
+    };
 
   # (evaluated when it runs: the hosts take GBs and builds to evaluate)
   legacyPackages.${system}.isoClosure = { inherit installed installedUnswapped; };

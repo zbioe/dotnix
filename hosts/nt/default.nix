@@ -2,12 +2,12 @@
 {
   lib,
   pkgs,
-  unstable,
   ...
 }:
 {
   imports = [
     ../common.nix
+    ../../profiles/family.nix
     ./hardware-configuration.nix
     ./hardware.nix
   ];
@@ -21,28 +21,10 @@
   services.thermald.enable = true;
 
   dotnix = {
-    core.user.passwordFile = "/persist/secrets/zbioe.passwd";
-    # Amanda's account (`mkpasswd | sudo tee /persist/secrets/amanda.passwd`
-    # once), in GNOME laid out like Zorin OS, with its browser as it comes
-    # (no Dark Reader, no theme bridge), as on te
-    core.user.others.amanda = {
-      description = "Amanda";
-      passwordFile = "/persist/secrets/amanda.passwd";
-      packages = [ unstable.brave ];
-    };
-    desktop.gnome = {
-      enable = true;
-      windowsLike = [ "amanda" ];
-    };
-
-    # its home, the first time (then `nh home switch`)
-    core.homeActivation.enable = true;
     hardware = {
       # ABNT2 keyboard; her caps lock is a caps lock
       keyboard = {
-        layout = "br";
         model = "abnt2";
-        kanata.offFor = [ "amanda" ];
       };
       # RTX 4050 beside the Intel GPU, which drives the panel: on only when a
       # program asks for it (nvidia-offload); the HDMI port is wired to it
@@ -61,22 +43,8 @@
     services.intune.enable = true;
     storage = {
       disk = {
-        enable = true;
         device = "/dev/nvme0n1";
         swapSize = "24G";
-      };
-      impermanence.enable = true;
-      # a key on the stick (`sudo dotnix-key create /dev/sdX` once); without
-      # it, the passphrase
-      usbKey = {
-        enable = true;
-        timeout = 5;
-      };
-      snapshots.enable = true;
-      # Proton Drive: `backup setup` once
-      backup = {
-        enable = true;
-        cacheDir = "/var/lib/nodatacow/backup";
       };
     };
   };

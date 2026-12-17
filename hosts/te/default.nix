@@ -2,12 +2,12 @@
 {
   lib,
   pkgs,
-  unstable,
   ...
 }:
 {
   imports = [
     ../common.nix
+    ../../profiles/family.nix
     # its hardware, from nixos-facter (hardware-configuration.nix only
     # served the install, before facter's report is applied)
     ./hardware.nix
@@ -44,21 +44,9 @@
     core.crashes.enable = true;
     # its ELAN reader hangs after a cancelled read until fprintd restarts
     hardware.fingerprint.resetAfterCancel.enable = true;
-    core.user.passwordFile = "/persist/secrets/zbioe.passwd";
-    # Amanda's account (`mkpasswd | sudo tee /persist/secrets/amanda.passwd`
-    # once), in GNOME laid out like the Zorin OS she used, with its browser
-    # as it comes: no Dark Reader, no theme bridge
-    core.user.others.amanda = {
-      description = "Amanda";
-      passwordFile = "/persist/secrets/amanda.passwd";
-      packages = [ unstable.brave ];
-    };
     # straight into this account at boot: the disk's unlock is the login
     desktop.autoLogin = true;
-    desktop.gnome = {
-      enable = true;
-      windowsLike = [ "amanda" ];
-    };
+    desktop.passwordlessLoginKeyring = true;
     core.boot = {
       loader = "limine";
       secureBoot.enable = true;
@@ -68,16 +56,11 @@
       kernel = lib.mkForce pkgs.linuxPackages_6_18;
       fastKernel.enable = false;
     };
-    # its home, the first time (then `nh home switch`)
-    core.homeActivation.enable = true;
     hardware = {
       # ABNT2 ThinkPad: the console too, so the disk's password at boot
       keyboard = {
-        layout = "br";
         model = "thinkpad";
         variant = "thinkpad";
-        # her caps lock is a caps lock
-        kanata.offFor = [ "amanda" ];
       };
       # OpenCL on the Radeon 680M (ROCm)
       graphics.amd.compute.enable = true;
@@ -90,21 +73,7 @@
       # its partitions by label; the device (and swap size) only matter to
       # dotnix-install, which formats it
       disk = {
-        enable = true;
         swapSize = "62G";
-      };
-      impermanence.enable = true;
-      # a key on the stick (`sudo dotnix-key create /dev/sdX` once); without
-      # it, the TPM and PIN, then the passphrase. It shows up in ~3 s
-      usbKey = {
-        enable = true;
-        timeout = 5;
-      };
-      snapshots.enable = true;
-      # Proton Drive: `backup setup` once
-      backup = {
-        enable = true;
-        cacheDir = "/var/lib/nodatacow/backup";
       };
     };
     services = {
@@ -115,6 +84,7 @@
       };
       # what it builds, for the other hosts (zbioe.cachix.org)
       cache.push.enable = true;
+      installTest.enable = true;
       kolide.enable = true;
       crowdstrike.enable = true;
       onePassword.enable = true;
