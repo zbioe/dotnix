@@ -24,6 +24,11 @@
   boot.kernelParams = [
     "amdgpu.dcdebugmask=0x10"
     "amdgpu.sg_display=0"
+    # a hung gfx job goes straight to a full (MODE2) reset: the per-queue
+    # reset tried first reports success without unwedging this gfx10, so the
+    # same queue timed out every 10 s and the machine froze (2026-12-15:
+    # 13 "succeeded" resets, then MODE2 recovered it in 1 s)
+    "amdgpu.debug_mask=0x40"
   ];
   # the ACPI alarm device takes rtc0 (Linux 7.1+): chrony's RTC tracking
   # runs on its alarm, whose expired status is never cleared and powers the
@@ -33,6 +38,12 @@
   dotnix = {
     # its reader: sudo takes the finger or the password, whichever comes first
     core.sudo.fingerprintOrPassword.enable = true;
+    # freezes since 2026-12-04 (amdgpu gfx ring timeouts): a lockup reboots
+    # it in 10 s with the kernel's last messages kept, GPU hangs leave their
+    # dump in /var/lib/crash-dumps
+    core.crashes.enable = true;
+    # its ELAN reader hangs after a cancelled read until fprintd restarts
+    hardware.fingerprint.resetAfterCancel.enable = true;
     core.user.passwordFile = "/persist/secrets/zbioe.passwd";
     # Amanda's account (`mkpasswd | sudo tee /persist/secrets/amanda.passwd`
     # once), in GNOME laid out like the Zorin OS she used, with its browser

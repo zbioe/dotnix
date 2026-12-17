@@ -9,6 +9,7 @@
     ./webcam.nix
     ./firmware.nix
     ./laptop.nix
+    ./fingerprint.nix
   ];
 
   hardware.enableAllFirmware = true;
