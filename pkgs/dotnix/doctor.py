@@ -88,15 +88,30 @@ def secure_boot():
     return enabled, "enabled" if enabled else "disabled"
 
 
+def units_status(name):
+    status = command("systemctl", "show", "-p", "ActiveState", "--value", name)
+    return status == "active", status
+
+
+def battery(path):
+    charge = int((path / "capacity").read_text())
+    status = (path / "status").read_text().strip()
+    return charge >= 10 or status != "Discharging", f"{charge}% · {status}"
+
+
 def checks(verbose):
     home = Path.home()
     settings = Path("/etc/dotnix-health.json")
     config = json.loads(settings.read_text()) if settings.exists() else {}
     backup = Path(config.get("backup") or "/var/lib/nodatacow/backup")
     profile = home / ".local/state/nix/profiles/home-manager"
+    for path in sorted(Path("/sys/class/power_supply").glob("BAT*")):
+        yield path.name, lambda path=path: battery(path)
+    if config.get("bluetooth", False):
+        yield "bluetooth", lambda: units_status("bluetooth.service")
     yield "system", units
     yield "user", lambda: units("--user")
-    yield "home", lambda: (profile.exists(), profile.resolve(strict=True).name)
+    yield "home", lambda: (profile.exists(), profile.readlink().name)
     yield "disk", lambda: disks(Path("/var/lib/disk-health/status.json"))
     if config.get("backup", True):
         yield "backup", lambda: age(backup / "last-success", 48)

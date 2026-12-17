@@ -5,6 +5,7 @@
   environment.etc."dotnix-health.json".text = builtins.toJSON {
     backup =
       if config.dotnix.storage.backup.enable then config.dotnix.storage.backup.cacheDir else null;
+    bluetooth = config.dotnix.hardware.bluetooth.enable;
     secureBoot = config.dotnix.core.boot.secureBoot.enable;
     installTest = config.dotnix.services.installTest.enable;
   };

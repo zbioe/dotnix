@@ -25,7 +25,7 @@ let
     ${pkgs.coreutils}/bin/cat "$dev/data" > "$out"
     echo 1 > "$dev/data"
     # the newest 50 only
-    ${pkgs.coreutils}/bin/ls -1t ${dumps} | ${pkgs.coreutils}/bin/tail -n +51 |
+    ${pkgs.coreutils}/bin/ls -1t ${dumps} | ${pkgs.gnugrep}/bin/grep -v "^incident-" | ${pkgs.coreutils}/bin/tail -n +51 |
       while read -r old; do ${pkgs.coreutils}/bin/rm -f "${dumps}/$old"; done
   '';
 in
@@ -44,6 +44,20 @@ in
     boot.kernel.sysctl."kernel.hardlockup_panic" = 1;
     # TLP turns the lockup watchdog off to save power
     services.tlp.settings.NMI_WATCHDOG = lib.mkIf config.services.tlp.enable 1;
+
+    systemd.services.dotnix-incident = {
+      description = "Summarize kernel faults from the previous boot";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "systemd-journal-flush.service" ];
+      path = [ pkgs.systemd ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.python3}/bin/python3 -I ${./incident.py}";
+        StateDirectory = "crash-dumps";
+        UMask = "0077";
+        Nice = 19;
+      };
+    };
 
     services.udev.extraRules = ''
       SUBSYSTEM=="devcoredump", ACTION=="add", RUN+="${saveDump} %k"
