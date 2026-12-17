@@ -33,7 +33,15 @@ local function publish(text)
     end
   end
   if #results == 0 then
-    table.insert(results, { id = "none", title = "No paired device found", subtitle = "pair one in the control center", glyph = "bluetooth-off" })
+    table.insert(
+      results,
+      {
+        id = "none",
+        title = "No paired device found",
+        subtitle = "pair one in the control center",
+        glyph = "bluetooth-off",
+      }
+    )
   end
   launcher.setResults(text, results)
 end

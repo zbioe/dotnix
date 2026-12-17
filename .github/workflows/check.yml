@@ -28,7 +28,14 @@ jobs:
       - name: Format, dead code, lint, Go tests, shellcheck
         run: nix build -L .#checks.x86_64-linux.{format,deadnix,statix,stylua,ruff,facter,pre-commit,dotnix-key,usb-stick}
       - name: Evaluate the hosts, homes and the minimal ISO
-        run: nix build -L .#checks.x86_64-linux.{system-te,system-minimal-iso,home-te}
+        shell: bash
+        run: |
+          hosts=$(nix eval --json .#homeConfigurations --apply builtins.attrNames)
+          checks=(.#checks.x86_64-linux.system-minimal-iso)
+          for host in $(jq -r '.[]' <<< "$hosts"); do
+            checks+=(".#checks.x86_64-linux.system-$host" ".#checks.x86_64-linux.home-$host")
+          done
+          nix build -L "${checks[@]}"
 
   # the VM tests that fit a runner (install-test, the whole desktop installed
   # offline, doesn't: `nix build .#install-test` locally), one per runner

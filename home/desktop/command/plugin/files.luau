@@ -18,7 +18,8 @@ function onQuery(text)
     return
   end
   launcher.setResults(text, { { id = "none", title = "Searching…", glyph = "loader-2" } })
-  local argv = { tools.fd, "--fixed-strings", "--ignore-case", "--max-results", "60", "--absolute-path", "--", text, home }
+  local argv =
+    { tools.fd, "--fixed-strings", "--ignore-case", "--max-results", "60", "--absolute-path", "--", text, home }
   noctalia.runAsync(argv, function(result)
     local results = {}
     local i = 0

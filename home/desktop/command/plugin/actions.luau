@@ -14,7 +14,10 @@ function onQuery(text)
       score = noctalia.fuzzyScore(text, a.title) or noctalia.fuzzyScore(text, a.subtitle .. " " .. a.title)
     end
     if score then
-      table.insert(results, { id = tostring(i), title = a.title, subtitle = a.subtitle, glyph = a.glyph, score = score })
+      table.insert(
+        results,
+        { id = tostring(i), title = a.title, subtitle = a.subtitle, glyph = a.glyph, score = score }
+      )
     end
   end
   launcher.setResults(text, results)

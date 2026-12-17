@@ -50,13 +50,16 @@ render = function()
   local title, glyph, color = headline()
   local rows = {}
   for i, line in ipairs(lines) do
-    table.insert(rows, ui.label({
-      key = "l" .. i,
-      text = line == "" and " " or line,
-      fontFamily = "monospace",
-      fontSize = 11,
-      color = line:find("error") and "error" or "on_surface",
-    }))
+    table.insert(
+      rows,
+      ui.label({
+        key = "l" .. i,
+        text = line == "" and " " or line,
+        fontFamily = "monospace",
+        fontSize = 11,
+        color = line:find("error") and "error" or "on_surface",
+      })
+    )
   end
   if #rows == 0 then
     table.insert(rows, ui.label({ text = "The log is empty.", color = "on_surface_variant" }))
@@ -73,26 +76,32 @@ render = function()
     }),
   }
   if status == "running" then
-    table.insert(actions, ui.button({
-      text = "Cancel",
-      glyph = "player-stop",
-      variant = "ghost",
-      onClick = function()
-        noctalia.runAsync({ cfg.command, "--cancel" }, function(_r)
-          refresh()
-        end)
-      end,
-    }))
+    table.insert(
+      actions,
+      ui.button({
+        text = "Cancel",
+        glyph = "player-stop",
+        variant = "ghost",
+        onClick = function()
+          noctalia.runAsync({ cfg.command, "--cancel" }, function(_r)
+            refresh()
+          end)
+        end,
+      })
+    )
   else
-    table.insert(actions, ui.button({
-      text = ok == false and "Try again" or "Update now",
-      glyph = "refresh",
-      onClick = function()
-        noctalia.runAsync({ cfg.command }, function(_r)
-          refresh()
-        end)
-      end,
-    }))
+    table.insert(
+      actions,
+      ui.button({
+        text = ok == false and "Try again" or "Update now",
+        glyph = "refresh",
+        onClick = function()
+          noctalia.runAsync({ cfg.command }, function(_r)
+            refresh()
+          end)
+        end,
+      })
+    )
   end
 
   panel.render(ui.column({ flexGrow = 1, gap = 12 }, {
