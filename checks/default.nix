@@ -42,6 +42,11 @@ lib.mapAttrs' (
 ) self.homeConfigurations
 // {
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) dotnix-key usb-stick;
+  doctor = pkgs.runCommand "doctor-tests" { } ''
+    cd ${../pkgs/dotnix}
+    ${pkgs.python3}/bin/python3 -B -m unittest
+    touch $out
+  '';
   fonts = import ../home/theme/fonts/check.nix { inherit pkgs; };
   # (fails to evaluate when a module pick is wrong)
   facter =

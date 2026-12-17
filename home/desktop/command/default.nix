@@ -138,6 +138,7 @@ let
       (menu "s" "System" "settings" [
         (bind "l" "SUPER+SHIFT,r" "Lock the screen" "lock")
         (bind "u" "SUPER+SHIFT,u" "Update the system (rebuild)" "package")
+        (run "d" "Dotnix doctor (system health)" "activity" "foot --hold dotnix doctor")
         (run "p" "Flake updates" "refresh" (panel "dotnix/updates:panel"))
         (run "w" "Wi-Fi" "wifi" (tab "network"))
         (run "b" "Bluetooth" "bluetooth" (tab "bluetooth"))

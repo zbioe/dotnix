@@ -1,6 +1,14 @@
 # The shared dotnix desktop; hosts/<host> only adds its hardware
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
+  environment.systemPackages = [ (pkgs.callPackage ../pkgs/dotnix { }) ];
+  environment.etc."dotnix-health.json".text = builtins.toJSON {
+    backup =
+      if config.dotnix.storage.backup.enable then config.dotnix.storage.backup.cacheDir else null;
+    secureBoot = config.dotnix.core.boot.secureBoot.enable;
+    installTest = config.dotnix.services.installTest.enable;
+  };
+
   dotnix = {
     core = {
       boot = {

@@ -27,6 +27,7 @@ in
       environment.HOME = home;
       path = [
         config.nix.package
+        pkgs.coreutils
         pkgs.git
         pkgs.gawk
       ];
@@ -49,6 +50,8 @@ in
           echo "failed: nix log git+file://${flake}?rev=$rev#install-test"
           exit 1
         }
+        mkdir -p "$HOME/.local/state/dotnix"
+        echo "$rev" > "$HOME/.local/state/dotnix/install-success"
       '';
     };
 
