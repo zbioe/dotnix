@@ -7,7 +7,24 @@
 let
   cfg = config.dotnix.core.sudo;
   pamEither = pkgs.callPackage ../../pkgs/pam-either { };
-  sudoAuth = config.security.pam.services.sudo.rules.auth;
+  mkEither = name: {
+    # the reader runs inside pam_either now, not ahead of the password
+    fprintAuth = false;
+    # success ends the stack and a wrong answer or a cancel fails it;
+    # pam_either failing to run is ignored, so the plain password rule
+    # below takes over and a broken module can't lock authentication
+    rules.auth.either = {
+      order = config.security.pam.services.${name}.rules.auth.unix.order - 10;
+      control = "[success=done service_err=ignore system_err=ignore module_unknown=ignore open_err=ignore symbol_err=ignore default=die]";
+      modulePath = "${pamEither}/lib/security/pam_either.so";
+      args = [
+        "helper=${lib.getExe pamEither}"
+        "settle=1200"
+        "sudo-fprint"
+        "sudo-password"
+      ];
+    };
+  };
 in
 {
   options.dotnix.core.sudo.fingerprintOrPassword.enable = lib.mkEnableOption ''
@@ -52,29 +69,17 @@ in
       security.pam.services = {
         # the two ways in, each a service of its own that pam_either runs
         # side by side
+        # the finger stays good as long as the prompt is open (an hour), as
+        # the password does; 5 wrong fingers, then only the password
         sudo-fprint.text = ''
-          auth required ${config.services.fprintd.package}/lib/security/pam_fprintd.so
+          auth required ${config.services.fprintd.package}/lib/security/pam_fprintd.so max-tries=5 timeout=3600
         '';
         sudo-password.text = ''
           auth required ${config.security.pam.package}/lib/security/pam_unix.so
         '';
-        sudo = {
-          # the reader runs inside pam_either now, not ahead of the password
-          fprintAuth = false;
-          # success ends the stack and a wrong answer or a cancel fails it;
-          # pam_either failing to run is ignored, so the plain password rule
-          # below takes over and a broken module can't lock sudo
-          rules.auth.either = {
-            order = sudoAuth.unix.order - 10;
-            control = "[success=done service_err=ignore system_err=ignore module_unknown=ignore open_err=ignore symbol_err=ignore default=die]";
-            modulePath = "${pamEither}/lib/security/pam_either.so";
-            args = [
-              "helper=${lib.getExe pamEither}"
-              "sudo-fprint"
-              "sudo-password"
-            ];
-          };
-        };
+        sudo = mkEither "sudo";
+        su = mkEither "su";
+        polkit-1 = mkEither "polkit-1";
       };
     })
   ];

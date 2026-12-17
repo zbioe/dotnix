@@ -128,11 +128,24 @@ impl Helper {
 
 impl Drop for Helper {
     fn drop(&mut self) {
-        // its own process group (setsid): whatever a module started goes too
+        // SIGTERM first so modules like pam_fprintd close D-Bus cleanly;
+        // then always SIGKILL the session group so no child process lingers.
         unsafe {
+            libc::kill(-self.pid, libc::SIGTERM);
+            libc::kill(self.pid, libc::SIGTERM);
+            let mut reaped = false;
+            for _ in 0..5 {
+                if libc::waitpid(self.pid, ptr::null_mut(), libc::WNOHANG) != 0 {
+                    reaped = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
             libc::kill(-self.pid, libc::SIGKILL);
-            libc::kill(self.pid, libc::SIGKILL);
-            libc::waitpid(self.pid, ptr::null_mut(), 0);
+            if !reaped {
+                libc::kill(self.pid, libc::SIGKILL);
+                libc::waitpid(self.pid, ptr::null_mut(), 0);
+            }
         }
     }
 }
@@ -265,6 +278,51 @@ fn flush_input() {
     }
 }
 
+extern "C" fn noop_sig(_: c_int) {}
+
+/// Installs a non-restarting SIGUSR1 handler around a non-TTY prompt (such as
+/// polkit-agent-helper-1 reading a pipe) so the watcher can interrupt fgets()
+/// with EINTR once another helper wins.
+struct SignalInterrupt<'a> {
+    armed: &'a AtomicBool,
+    old_action: libc::sigaction,
+    old_mask: libc::sigset_t,
+}
+
+impl<'a> SignalInterrupt<'a> {
+    fn install(armed: &'a AtomicBool) -> Self {
+        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        action.sa_sigaction = noop_sig as *const () as usize;
+        action.sa_flags = 0; // no SA_RESTART: read()/fgets() must return EINTR
+        let mut old_action: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+        let mut old_mask: libc::sigset_t = unsafe { std::mem::zeroed() };
+        unsafe {
+            libc::sigemptyset(&mut action.sa_mask);
+            libc::sigaction(libc::SIGUSR1, &action, &mut old_action);
+            libc::sigemptyset(&mut set);
+            libc::sigaddset(&mut set, libc::SIGUSR1);
+            libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, &mut old_mask);
+        }
+        armed.store(true, Ordering::SeqCst);
+        Self {
+            armed,
+            old_action,
+            old_mask,
+        }
+    }
+}
+
+impl Drop for SignalInterrupt<'_> {
+    fn drop(&mut self) {
+        self.armed.store(false, Ordering::SeqCst);
+        unsafe {
+            libc::pthread_sigmask(libc::SIG_SETMASK, &self.old_mask, ptr::null_mut());
+            libc::sigaction(libc::SIGUSR1, &self.old_action, ptr::null_mut());
+        }
+    }
+}
+
 /// The host's conversation, one message at a time. Prompts return the
 /// answer; `None` when the conversation failed (^C, EOF, sudo -n).
 fn converse(conv: &pam::Conv, style: c_int, text: &str) -> Option<Vec<u8>> {
@@ -303,11 +361,12 @@ struct Shared {
     arbiter: Mutex<Arbiter>,
     changed: Condvar,
     stop: AtomicBool,
+    interrupt_armed: AtomicBool,
 }
 
 /// Reads the helpers' sockets into the arbiter, and releases the host's
 /// prompt once the race is decided while it waits on it.
-fn watch(shared: &Shared, socks: &[RawFd], debug: bool) {
+fn watch(shared: &Shared, socks: &[RawFd], main_tid: libc::pthread_t, debug: bool) {
     let mut open: Vec<bool> = vec![true; socks.len()];
     let mut pushes = 0;
     let mut buf = vec![0u8; MAX_PACKET];
@@ -316,11 +375,19 @@ fn watch(shared: &Shared, socks: &[RawFd], debug: bool) {
             let a = shared.arbiter.lock().unwrap();
             if a.must_release() {
                 drop(a);
-                // up to 6 newlines over ~1.3 s, should the first be read by
-                // something else
-                if pushes < 6 && push_newline() {
-                    pushes += 1;
-                    log(debug, "released the host's prompt");
+                // up to 6 attempts over ~1.3 s: TIOCSTI on a TTY, SIGUSR1 on a pipe
+                if pushes < 6 {
+                    let released = if push_newline() {
+                        true
+                    } else if shared.interrupt_armed.load(Ordering::SeqCst) {
+                        unsafe { libc::pthread_kill(main_tid, libc::SIGUSR1) == 0 }
+                    } else {
+                        false
+                    };
+                    if released {
+                        pushes += 1;
+                        log(debug, "released the host's prompt");
+                    }
                 }
             }
         }
@@ -445,10 +512,12 @@ fn authenticate(pamh: *mut pam::Handle, cfg: &Config) -> c_int {
         helpers.push(h);
     }
     let socks: Vec<RawFd> = helpers.iter().map(|h| h.sock.as_raw_fd()).collect();
+    let main_tid = unsafe { libc::pthread_self() };
     let shared = Arc::new(Shared {
         arbiter: Mutex::new(Arbiter::new(helpers.len())),
         changed: Condvar::new(),
         stop: AtomicBool::new(false),
+        interrupt_armed: AtomicBool::new(false),
     });
 
     // the watcher must not take the host's signals (^C interrupts the
@@ -462,7 +531,7 @@ fn authenticate(pamh: *mut pam::Handle, cfg: &Config) -> c_int {
     let watcher = {
         let shared = Arc::clone(&shared);
         let debug = cfg.debug;
-        std::thread::spawn(move || watch(&shared, &socks, debug))
+        std::thread::spawn(move || watch(&shared, &socks, main_tid, debug))
     };
     unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &old, ptr::null_mut()) };
 
@@ -481,7 +550,11 @@ fn authenticate(pamh: *mut pam::Handle, cfg: &Config) -> c_int {
                 text,
             } => {
                 drop(a);
+                let _sig = foreground_tty()
+                    .is_none()
+                    .then(|| SignalInterrupt::install(&shared.interrupt_armed));
                 let answer = converse(conv, style, &text);
+                drop(_sig);
                 let mut a = shared.arbiter.lock().unwrap();
                 match answer {
                     None => {
@@ -598,5 +671,30 @@ mod tests {
         );
         assert!(Config::parse(["helper=/h", "settle=9000", "a"]).is_err());
         assert!(Config::parse(["helper=/h", "confdir=x", "a"]).is_err());
+    }
+
+    #[test]
+    fn sigusr1_interrupts_pipe_read() {
+        let mut fds: [c_int; 2] = [-1, -1];
+        assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+        let (rfd, wfd) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        let armed = Arc::new(AtomicBool::new(false));
+        let main_tid = unsafe { libc::pthread_self() };
+        let _guard = SignalInterrupt::install(&armed);
+
+        let armed_bg = Arc::clone(&armed);
+        let kicker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(armed_bg.load(Ordering::SeqCst));
+            unsafe { libc::pthread_kill(main_tid, libc::SIGUSR1) };
+        });
+
+        let mut buf = [0u8; 16];
+        let n = unsafe { libc::read(rfd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+        let err = std::io::Error::last_os_error();
+        kicker.join().unwrap();
+        drop(wfd);
+        assert_eq!(n, -1);
+        assert_eq!(err.raw_os_error(), Some(libc::EINTR));
     }
 }
