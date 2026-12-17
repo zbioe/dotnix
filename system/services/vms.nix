@@ -58,6 +58,8 @@ in
       ];
     })
     (lib.mkIf cfg.waydroid.enable {
+      # Bytecode in the store changes the hash when an offline install copies it.
+      systemd.services.waydroid-container.environment.PYTHONDONTWRITEBYTECODE = "1";
       virtualisation.waydroid = {
         enable = true;
         package = pkgs.waydroid-nftables;
