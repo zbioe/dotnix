@@ -12,11 +12,13 @@
     ./librewolf
     ./mango
     ./noctalia
-    ./rebuild.nix
+    ./rebuild
     ./wifi
     ./vpn
     ./pass
     ./updates
+    ./command
+    ./focus
     ./kdeconnect.nix
     ./wayvnc.nix
     ./displays.nix

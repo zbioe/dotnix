@@ -25,6 +25,7 @@ in
     ./browsers
     ./boot-screens.nix
     ./activity.nix
+    ./rebuild.nix
   ];
 
   options.dotnix.desktop = {

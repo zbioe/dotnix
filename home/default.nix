@@ -82,6 +82,10 @@
       wifi.enable = true;
       pass.enable = true;
       rebuild.enable = true;
+      # the leader menu (Super+D) and the launcher's /do, /bt, /f, /run
+      command.enable = true;
+      # do not disturb by itself, the next calendar event in the bar
+      focus.enable = true;
     };
   };
 

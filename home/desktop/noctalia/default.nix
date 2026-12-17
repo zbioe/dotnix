@@ -148,6 +148,10 @@ in
         # its own polkit agent: with none in the session, what asks for your
         # password (fprintd-enroll, disks, network settings) was refused unasked
         shell.polkit_agent = true;
+        # its dialog (sudo-like prompts, System Update's switch) drops from the
+        # bar like the control center, not floating in the middle
+        shell.panel.polkit_placement = "attached";
+        shell.panel.polkit_position = "auto";
 
         # Emacs keys too (C-n C-p C-f C-b), like GTK here: lists, the launcher,
         # tabs and menus of every noctalia surface
@@ -183,7 +187,7 @@ in
         };
 
         # session menu (the power button of the control center): the defaults,
-        # plus the system + home switch in a floating terminal (home/desktop/rebuild.nix)
+        # plus the system + home switch (home/desktop/rebuild: its panel under the bar)
         shell.session.actions = [
           {
             action = "lock";
@@ -250,25 +254,29 @@ in
             "workspaces"
           ];
           center = [ "active_window" ];
+          # left to right: background apps, the machine, what you act on,
+          # the connections, then time; themes and the shortcut list live in
+          # the control center and on Super+/ (and the leader, Super+D)
           end = [
+            "tray"
+            "system" # CPU; memory, disk and the rest on hover
             "caffeine"
-            "bluetooth"
-            "ram"
-            "cpu"
-            "disk"
-            "volume"
-            "vpn"
-            "network"
-            "themes"
-            "keys" # shortcuts list (also Super+/)
             "clipboard" # history (also Super+V)
             "notifications" # bell; crossed out while do not disturb is on
-            "tray"
+            "volume"
           ]
-          # (hidden by itself where there's no battery)
           ++ lib.optional laptop "brightness"
           ++ [
+            "privacy" # only while the mic, camera or screen is captured
+            "bluetooth"
+            "vpn"
+            "network"
+            # (hidden by itself where there's no battery)
             "battery"
+          ]
+          # the next calendar event, near the clock (home/desktop/focus)
+          ++ lib.optional config.dotnix.desktop.focus.enable "meeting"
+          ++ [
             # the clock at the far right, only the control center past it
             "clock"
             "control-center"
@@ -290,8 +298,29 @@ in
           };
         };
 
-        # toasts on the laptop's screen only, not on the AOC
-        notification.monitors = [ "eDP-1" ];
+        # toasts and OSDs on the monitor in use; app rules below (first match wins)
+        notification = {
+          monitors = [ ];
+          follow_focused_output = true;
+          group_by_app = true;
+          max_visible = 5;
+          filter = {
+            # in the history, never a toast or a sound
+            discord = {
+              match = "discord";
+              show_toast = false;
+              play_sound = false;
+            };
+            # stays until dismissed, even under do not disturb
+            rebuild-failed = {
+              match = "rebuild";
+              match_content = "failed";
+              override_duration = 0;
+              bypass_dnd = true;
+            };
+          };
+        };
+        osd.follow_focused_output = true;
 
         widget = {
           launcher = {
@@ -307,21 +336,14 @@ in
             occupied_color = "on_surface";
             urgent_color = "error";
           };
-          ram = {
-            type = "sysmon";
-            stat = "ram_pct";
-            visualization = "none";
-          };
-          cpu = {
+          # one stat on the bar, every other one in its tooltip
+          system = {
             type = "sysmon";
             stat = "cpu_usage";
             visualization = "none";
           };
-          disk = {
-            type = "sysmon";
-            stat = "disk_used_pct";
-            visualization = "none";
-          };
+          privacy.hide_inactive = true;
+          meeting.type = "dotnix/focus:next";
           # icons only (details on hover / in the panels)
           network = {
             show_label = false;
@@ -349,22 +371,6 @@ in
           # shield lit while a VPN is up: the dotnix/vpn panel, right click toggles
           vpn.type = "dotnix/vpn:vpn";
 
-          # shortcuts list: the dotnix/keys panel
-          keys = {
-            type = "custom_button";
-            glyph = "keyboard";
-            tooltip = "Shortcuts";
-            actions.left = "panel-toggle dotnix/keys:list";
-          };
-
-          # theme picker: the dotnix/theme panel
-          themes = {
-            type = "custom_button";
-            glyph = "palette";
-            tooltip = "Themes (right click: fonts)";
-            actions.left = "panel-toggle dotnix/theme:picker";
-            actions.right = "panel-toggle dotnix/theme:fonts";
-          };
         };
 
         # follows [location] (GeoClue, see noctalia-locate above)
@@ -531,12 +537,13 @@ in
 
         # the theme tile, and on a laptop its power profiles (performance,
         # balanced, power saver: tlp-pd) in place of the night light
+        # by use: the connections, do not disturb, staying awake
         control_center.shortcuts = map (type: { inherit type; }) [
           "wifi"
           "bluetooth"
+          "notification"
           "caffeine"
           (if laptop then "power_profile" else "nightlight")
-          "notification"
           "dotnix/theme:theme" # the home grid shows at most 6
         ];
 

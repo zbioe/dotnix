@@ -1,30 +1,22 @@
-# `rebuild`: system then home switch (nh) in the background, with a
-# notification and the log on failure; `rebuild --here` runs in the terminal.
+# `rebuild`: the system built as you, switched after the shell's polkit
+# dialog (fingerprint or password; dotnix-switch, system/desktop/rebuild.nix),
+# then the home; in the background, with its progress and log in a panel
+# under the bar (./plugin) and a notification at the end. `rebuild --here`
+# runs in the terminal.
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
 let
-  askpass = pkgs.writeShellScript "rebuild-askpass" ''
-    exec ${lib.getExe pkgs.zenity} --password --title="System Update" \
-      --text="Password for the system switch"
-  '';
-
-  # nh's elevation program: sudo, always through the askpass dialog
-  sudoAskpass = pkgs.writeShellScriptBin "sudo" ''
-    exec /run/wrappers/bin/sudo -A "$@"
-  '';
-
-  # a snapshot of /home and /persist before switching (system/storage/snapshots.nix);
-  # one that fails (snapper off on this host) does not stop the update
+  # a snapshot of /home before switching (system/storage/snapshots.nix;
+  # /persist's is dotnix-switch's); one that fails does not stop the update
   snapshot = pkgs.writeShellScript "rebuild-snapshot" ''
-    snapper=${lib.getExe pkgs.snapper}
     [ -e /etc/snapper/configs/home ] || exit 0
-    echo "snapshot of /home and /persist before the switch"
-    $snapper -c home create -c number -d "before rebuild" || true
-    ${sudoAskpass}/bin/sudo $snapper -c persist create -c number -d "before rebuild" || true
+    echo "snapshot of /home before the switch"
+    ${lib.getExe pkgs.snapper} -c home create -c number -d "before rebuild" || true
   '';
 
   # a host on the fast kernel (system/core/boot.nix) takes it from
@@ -40,18 +32,15 @@ let
     exit 1
   '';
 
-  # sudo once, up front, in a terminal: there pam_either (system/core/
-  # security.nix) takes the fingerprint or the password, whichever comes
-  # first; a password dialog couldn't be closed by the fingerprint. nh's
-  # own sudo calls then reuse it (timestamp_type=global). In the background,
-  # a small foot window: closing it cancels the update
-  authenticate = pkgs.writeShellScript "rebuild-authenticate" ''
-    if [ -t 0 ]; then
-      exec /run/wrappers/bin/sudo -v
-    fi
-    exec ${lib.getExe pkgs.foot} --app-id=dotnix-rebuild --title="System Update: authenticate" \
-      --window-size-chars=72x8 /run/wrappers/bin/sudo -v
+  # the system switch: one polkit authentication, in the shell's dialog
+  # (pkexec wants a $SHELL listed in /etc/shells)
+  activate = pkgs.writeShellScript "rebuild-activate" ''
+    system=$(readlink -f "$1")
+    echo "switching to $system (authenticate in the dialog)"
+    SHELL=/run/current-system/sw/bin/bash exec /run/wrappers/bin/pkexec /run/current-system/sw/bin/dotnix-switch "$system"
   '';
+
+  panel = "dotnix/rebuild:panel";
 
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";
@@ -61,11 +50,9 @@ let
       gnused
       util-linux # flock, script
       libnotify
-      foot
       hostname
       systemd
       wl-clipboard
-      zenity
     ];
     text = ''
       state=${config.xdg.stateHome}/rebuild
@@ -76,11 +63,11 @@ let
       wait=15m
       flake=''${NH_FLAKE:-$HOME/dotnix}
       host=$(hostname -s)
-      steps="${snapshot} && nh os switch -H $host && nh home switch -c $host"
+      steps="nh os build -H $host --out-link $state/system && ${snapshot} && ${activate} $state/system && nh home switch -c $host"
 
       # without terminal control sequences (colors; the palette `theme apply`
-      # sends to every terminal, this one too), lines redrawn with \r or
-      # erase-line (only their last state) and script(1)'s start/end lines
+      # sends to every terminal), lines redrawn with \r or erase-line (only
+      # their last state) and script(1)'s start/end lines
       plain() {
         sed -E -e '/^Script .*\[COMMAND/d' \
           -e 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' \
@@ -89,41 +76,16 @@ let
           -e 's/[\x00-\x08\x0b-\x1f\x7f]//g' "$log"
       }
 
-      # the output so far, live, in a floating terminal
-      progress() {
-        exec foot --app-id=dotnix-rebuild --title="System Update" tail -n +1 -f "$log"
-      }
-
-      # the log, plain text, scrolled to its end; Close, or Copy log
-      show() {
-        if ! plain | zenity --text-info --title="$1" --width=1000 --height=650 \
-          --font="monospace 10" --auto-scroll --ok-label=Close --cancel-label="Copy log" >/dev/null; then
-          plain | wl-copy
-        fi
-      }
-
-      # keep the sudo timestamp fresh while a long build runs, so nh never
-      # falls back to the password-only askpass dialog after fingerprint auth
-      with_sudo_keepalive() {
-        ( while sleep 60; do /run/wrappers/bin/sudo -nv 2>/dev/null || exit 0; done ) &
-        local keep=$!
-        local rc=0
-        "$@" || rc=$?
-        kill "$keep" 2>/dev/null || true
-        wait "$keep" 2>/dev/null || true
-        return "$rc"
-      }
-
       # the job itself (systemd user unit $unit)
       run() {
-        export SUDO_ASKPASS=${askpass} NH_ELEVATION_STRATEGY=${sudoAskpass}/bin/sudo NH_FLAKE=$flake
+        export NH_FLAKE=$flake
         local start took ok=0
         start=$(date +%s)
         echo "running" > "$state/status"
-        # the kernel's in the cache, then sudo, first, so it isn't asked in
-        # the middle of a long build; a pty for nh
-        if ${kernelCached} "$flake" "$host" >"$log" 2>&1 && ${authenticate} &&
-          with_sudo_keepalive script -qefac "$steps" "$log" </dev/null >/dev/null; then
+        rm -f "$state/result"
+        # a pty for nh
+        if ${kernelCached} "$flake" "$host" >"$log" 2>&1 &&
+          script -qefac "$steps" "$log" </dev/null >/dev/null; then
           ok=1
         fi
         took=$(( $(date +%s) - start ))
@@ -134,25 +96,26 @@ let
             "http://127.0.0.1:5600/api/0/buckets/aw-watcher-events_$host/events" >/dev/null || true
         ''}
         took="$((took / 60))min $((took % 60))s"
+        echo "$ok $took" > "$state/result"
         echo "done" > "$state/status"
         # the result in a unit of its own: this one ends with nh, so a new
-        # update can start while the notification or the log is still open
+        # update can start while the notification is still open
         systemd-run --user --quiet --collect --unit="$unit-result-$(date +%s)" \
           "$0" --result "$ok" "$took"
       }
 
-      # the result: replaces the "Updating system" notification; the log
-      # comes up on failure, or on request ("Show log")
+      # the result: replaces the "Updating system" notification; on failure
+      # the panel opens with the log
       result() {
         local ok=$1 took=$2 replace=() action
         if [ -s "$state/notification" ]; then replace=(-r "$(cat "$state/notification")"); fi
         if [ "$ok" = 1 ]; then
           action=$(timeout "$wait" notify-send -a rebuild "''${replace[@]}" -i system-software-update -A log="Show log" \
             "System updated" "nh os + home switch in $took") || true
-          if [ "$action" = log ]; then show "System Update: done ($took)"; fi
+          if [ "$action" = log ]; then noctalia msg panel-open ${panel}; fi
         else
+          noctalia msg panel-open ${panel} || true
           notify-send -a rebuild "''${replace[@]}" -u critical -i dialog-error "System update failed" "after $took · log: $log"
-          show "System Update: failed ($took)"
         fi
       }
 
@@ -163,7 +126,8 @@ let
           echo "rebuild: already running"
           exit 1
         fi
-        if ${kernelCached} "$flake" "$host" && ${authenticate} && with_sudo_keepalive script -qefc "$steps" "$log"; then
+        export NH_FLAKE=$flake
+        if ${kernelCached} "$flake" "$host" && script -qefc "$steps" "$log"; then
           printf '\n\033[1;32m✔ system and home switched\033[0m\n'
         else
           printf '\n\033[1;31m✘ failed\033[0m · log: %s\n' "$log"
@@ -178,12 +142,10 @@ let
           {
             read -r id && echo "$id" > "$state/notification"
             read -r action || true
-            if [ "$action" = progress ]; then progress; fi
+            if [ "$action" = progress ]; then noctalia msg panel-open ${panel}; fi
           }
       }
 
-      # background: the job in its own unit (it outlives the session's
-      # restarts during the switch), and the notification to follow it
       # an update is running: its unit is up and it has not reached "done"
       # (a unit left over after nh finished is stopped instead)
       running() {
@@ -193,6 +155,8 @@ let
         return 1
       }
 
+      # background: the job in its own unit (it outlives the session's
+      # restarts during the switch), and the notification to follow it
       start() {
         if running; then
           notify_running "System update already running" "nh os + home switch"
@@ -202,7 +166,7 @@ let
         rm -f "$state/notification"
         systemd-run --user --quiet --collect --unit="$unit" \
           --setenv=NH_FLAKE="$flake" "$(command -v rebuild)" --run
-        notify_running "Updating system" "nh os + home switch running in the background"
+        notify_running "Updating system" "built as you, then the dialog asks to switch"
       }
 
       mkdir -p "$state"
@@ -210,8 +174,13 @@ let
         --run) run ;;
         --result) result "$2" "$3" ;;
         --here) here ;;
-        --progress) progress ;;
-        --show) show "System Update: last log" ;;
+        # the panel's: the plain log's last lines, the state, all of it
+        --tail) plain | tail -n "''${2:-200}" ;;
+        --state) echo "$(cat "$state/status" 2>/dev/null || echo idle) $(cat "$state/result" 2>/dev/null)" ;;
+        --plain) plain ;;
+        --copy) plain | wl-copy ;;
+        --cancel) systemctl --user stop "$unit" ;;
+        --progress | --show) noctalia msg panel-open ${panel} ;;
         "") start ;;
         *)
           echo "usage: rebuild [--here | --progress | --show]"
@@ -226,15 +195,46 @@ in
     lib.mkEnableOption "`rebuild`: system and home switch in the background";
 
   config = lib.mkIf config.dotnix.desktop.rebuild.enable {
+    assertions = [
+      {
+        assertion = osConfig.dotnix.desktop.rebuild.enable or false;
+        message = "dotnix.desktop.rebuild (home) switches through dotnix-switch: enable dotnix.desktop.rebuild on the system too";
+      }
+    ];
+
     home.packages = [ rebuild ];
 
     xdg.desktopEntries.rebuild = {
       name = "System Update";
-      comment = "nh os switch and nh home switch in the background, with the log";
+      comment = "Build the system and home, switch after one authentication";
       exec = "rebuild";
       icon = "system-software-update";
       terminal = false;
       categories = [ "System" ];
+    };
+
+    dotnix.desktop.noctalia.plugins.rebuild = {
+      src = ./plugin;
+      manifest = {
+        name = "System Update";
+        icon = "package";
+        description = "The rebuild's progress and log.";
+        # scroll revealKey (33)
+        plugin_api = 33;
+        panel = [
+          {
+            id = "panel";
+            entry = "panel.luau";
+            width = 880;
+            height = 560;
+            placement = "attached";
+            position = "auto";
+          }
+        ];
+      };
+      files."rebuild.json" = (pkgs.formats.json { }).generate "rebuild.json" {
+        command = lib.getExe rebuild;
+      };
     };
   };
 }

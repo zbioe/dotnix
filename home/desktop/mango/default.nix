@@ -151,6 +151,31 @@ let
     exec emacsclient -c -F '((name . "capture"))' -e '(zmacs/capture-frame)'
   '';
 
+  # drop-down windows (named scratchpads): shown or hidden over any tag,
+  # started on the first press
+  scratch =
+    name: rule: cmd:
+    pkgs.writeShellScript "scratch-${name}" ''
+      exec ${mmsg} dispatch "toggle_named_scratchpad,${rule},${cmd}" >/dev/null
+    '';
+  scratchTerm = scratch "term" "^dropterm$,none" (
+    pkgs.writeShellScript "dropterm" "exec footclient --app-id=dropterm tmux new-session -A -s drop"
+  );
+  scratchNotes = scratch "notes" "^emacs$,^notes$" (
+    pkgs.writeShellScript "notes" ''
+      exec emacsclient -c -F '((name . "notes"))' ${config.home.homeDirectory}/org/todo.org
+    ''
+  );
+
+  # the window asking for attention (urgent): its tag on its monitor, focused
+  urgent = pkgs.writeShellScript "mango-urgent" ''
+    target=$(${mmsg} get all-clients | ${jq} -r 'first(.clients[] | select(.is_urgent)) | "\(.id) \(.tags[0])"')
+    [ -n "$target" ] || exit 0
+    read -r id tag <<< "$target"
+    ${tagGo} "$tag"
+    exec ${mmsg} dispatch focusid "client,$id" >/dev/null
+  '';
+
   keys =
     let
       k = group: key: action: desc: {
@@ -169,10 +194,19 @@ let
       (k "Apps" "SUPER+ALT,n" "spawn,uwsm app -- nautilus" "Files (Nautilus)")
       (k "Apps" "SUPER,y" "spawn,${term} yazi" "Files in the terminal (yazi)")
       (k "Apps" "SUPER,c" "spawn,${capture}" "Capture a task, note or link (org)")
+      (k "Apps" "SUPER,t" "spawn,${scratchTerm}" "Drop-down terminal (tmux session drop)")
+      (k "Apps" "SUPER,e" "spawn,${scratchNotes}" "Drop-down notes (Emacs, ~/org/todo.org)")
       (k "Apps" "SUPER+SHIFT,p" "spawn_shell,hyprpicker | wl-copy"
         "Color picker: copy a color from the screen"
       )
 
+    ]
+    # the leader: a key per action, menus nested (home/desktop/command)
+    ++ lib.optional config.dotnix.desktop.command.enable (
+      k "System" "SUPER,d" "spawn,noctalia msg panel-toggle dotnix/command:leader"
+        "Leader menu: then one key (Space searches everything)"
+    )
+    ++ [
       (k "System" "SUPER,slash" "spawn,noctalia msg panel-toggle dotnix/keys:list" "This shortcut list")
       (k "System" "SUPER,v" "spawn,noctalia msg panel-toggle clipboard" "Clipboard history")
       (k "System" "SUPER,n" "spawn,noctalia msg notification-clear-active"
@@ -252,6 +286,8 @@ let
       (k "Monitors" "SUPER+SHIFT,a" "spawn,${tagMove}"
         "Take the tag (all its windows) to the other monitor"
       )
+      (k "Windows" "SUPER,Tab" "togglejump" "Jump to a window: a letter on each, press it")
+      (k "Windows" "SUPER,u" "spawn,${urgent}" "Go to the window asking for attention")
       (k "Windows" "SUPER,f" "togglefullscreen" "Fullscreen")
       (k "Windows" "SUPER+SHIFT,q" "killclient" "Close the window")
       (k "Windows" "SUPER,minus" "minimized" "Minimize (hide) the window")
@@ -283,6 +319,13 @@ in
 {
   options.dotnix.desktop.mango.enable = lib.mkEnableOption "the mango session" // {
     default = osConfig.dotnix.desktop.mango.enable;
+  };
+  # the binds, for what runs the same commands (the leader, home/desktop/command)
+  options.dotnix.desktop.mango.keys = lib.mkOption {
+    type = lib.types.listOf lib.types.attrs;
+    readOnly = true;
+    internal = true;
+    default = keys;
   };
 
   config = lib.mkIf config.dotnix.desktop.mango.enable {
@@ -317,6 +360,8 @@ in
         default_master_factor = 0.5;
 
         sloppy_focus = 0;
+        # the drop-downs (Super+T, Super+E) come to the focused monitor
+        scratchpad_cross_monitor = 1;
         # Super+h/l and Super+Shift+h/l go on to the next monitor's windows
         focus_cross_monitor = 1;
         exchange_cross_monitor = 1;
@@ -339,15 +384,28 @@ in
           (onTag 5 "^discord$" "is_open_silent:1,")
           (onTag 6 "^gimp" "")
           (onTag 9 "^(alacritty|foot)$" "")
-          # every Emacs frame but the capture one (zmacs/capture-frame)
-          "tags:10,app_id:^emacs$,title:^(?!capture$)"
+          # every Emacs frame but the capture one (zmacs/capture-frame) and
+          # the notes drop-down (Super+E)
+          "tags:10,app_id:^emacs$,title:^(?!(capture|notes)$)"
+          "is_named_scratchpad:1,width:0.6,height:0.7,app_id:^emacs$,title:^notes$"
+          "is_named_scratchpad:1,width:0.7,height:0.6,app_id:^dropterm$"
           "is_floating:1,width:900,height:520,app_id:^emacs$,title:^capture$"
           "is_floating:1,app_id:^org.pulseaudio.pavucontrol$"
           "is_floating:1,app_id:^nm-connection-editor$"
-          # `rebuild` (home/desktop/rebuild.nix): over whatever is open
-          "is_floating:1,width:1100,height:700,app_id:^dotnix-rebuild$"
-          # its password prompt and log window (zenity)
+          # zenity's dialogs
           "is_floating:1,app_id:^(org\\.gnome\\.)?[Zz]enity$"
+          # dialogs and small tools: floating, centered over what is open
+          "is_floating:1,width:0.6,height:0.7,app_id:^xdg-desktop-portal-(gtk|gnome|kde)$"
+          "is_floating:1,width:0.6,height:0.7,title:^(Open Files?|Open Folder|Save File|Save As|Abrir arquivos?|Abrir pasta|Salvar arquivo|Salvar como)$"
+          "is_floating:1,app_id:^(gcr-prompter|pinentry.*)$"
+          "is_floating:1,app_id:^(1Password|com\\.onepassword\\.OnePassword)$,title:^Quick Access"
+          "is_floating:1,app_id:^(org\\.gnome\\.Calculator|qalculate-gtk|io\\.github\\.Qalculate.*)$"
+          "is_floating:1,app_id:^(blueman-manager|wdisplays|nm-applet)$"
+          # the launcher's /run in a terminal (home/desktop/command)
+          "is_floating:1,width:1000,height:600,app_id:^run-command$"
+          # picture in picture: small at the bottom right, over everything and
+          # on every tag
+          "is_floating:1,is_global:1,is_overlay:1,width:480,height:270,offset_x:90,offset_y:85,title:(?i)^picture.in.picture$"
           # the browsers' "<site> is sharing your screen" bar (no app_id): its
           # Hide button asks to be minimized, which mango ignores unless allowed
           # per window

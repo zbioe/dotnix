@@ -75,6 +75,8 @@
       };
       # what the time goes to, local only (home/desktop/activity)
       activity.enable = true;
+      # System Update: built as you, switched after the shell's polkit dialog
+      rebuild.enable = true;
     };
 
     # SMART and a monthly scrub, on the Activity dashboard
