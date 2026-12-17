@@ -138,7 +138,7 @@ let
       (menu "s" "System" "settings" [
         (bind "l" "SUPER+SHIFT,r" "Lock the screen" "lock")
         (bind "u" "SUPER+SHIFT,u" "Update the system (rebuild)" "package")
-        (run "d" "Dotnix doctor (system health)" "activity" "foot --hold dotnix doctor")
+        (run "d" "Dotnix doctor (system health)" "activity" (panel "dotnix/command:health"))
         (run "p" "Flake updates" "refresh" (panel "dotnix/updates:panel"))
         (run "w" "Wi-Fi" "wifi" (tab "network"))
         (run "b" "Bluetooth" "bluetooth" (tab "bluetooth"))
@@ -233,6 +233,14 @@ in
         plugin_api = 42;
         description = "The leader menu and the launcher's /do, /bt, /f and /run.";
         panel = [
+          {
+            id = "health";
+            entry = "health.luau";
+            width = 450;
+            height = 660;
+            placement = "attached";
+            position = "auto";
+          }
           {
             id = "leader";
             entry = "leader.luau";
