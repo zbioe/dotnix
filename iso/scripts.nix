@@ -151,6 +151,23 @@ let
       die() { echo "''${red}$*''${off}" >&2; exit 1; }
       ask() { local a; read -rp "$1 " a; echo "''${a:-$2}"; }
 
+      check_disk() {
+        local target=$1 mounts
+        [ -b "$target" ] && [ "$(lsblk -dnro TYPE "$target")" = disk ] || die "choose a whole disk: $target"
+        [ "$(lsblk -dnro RO "$target")" = 0 ] || die "read-only disk: $target"
+        mounts=$(lsblk -nrpo MOUNTPOINTS "$target") || die "cannot inspect $target"
+        [[ ! $mounts =~ [^[:space:]] ]] || die "$target has mounted filesystems or active swap: $mounts"
+      }
+
+      if [ "$#" -gt 0 ]; then
+        [ "$#" = 2 ] && [ "$1" = --check ] || die "usage: dotnix-install [--check DISK]"
+        check_disk "$2"
+        lsblk -dpno NAME,SIZE,MODEL,TRAN "$2"
+        [ -d /sys/firmware/efi ] || die "Boot this machine in UEFI mode."
+        echo "Writable whole disk, no mounts or swap. No changes made."
+        exit 0
+      fi
+
       [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
       # (the directory it was started in may be one it replaces)
       cd /
@@ -165,7 +182,8 @@ let
       # (no loop devices, CD drives or zram swap)
       lsblk -dpno NAME,SIZE,MODEL,TRAN -e 7,11 | grep -v "^/dev/''${live:-none} \|^/dev/zram" | sed 's/^/  /'
       disk=$(ask "Disk to install on (e.g. /dev/nvme0n1):" "")
-      [ -b "$disk" ] || die "not a disk: $disk"
+      disk=$(readlink -e "$disk") || die "disk not found"
+      check_disk "$disk"
       [ "$disk" != "/dev/$live" ] || die "that is the USB this ISO runs from"
 
       # beside another OS: only the free space of the disk, the rest untouched
@@ -174,7 +192,9 @@ let
       echo "Where on $disk:"
       echo "  1) the whole disk, erased (default)"
       echo "  2) the free space, beside what is installed (Windows): nothing existing is touched"
-      if [ "$(ask "Choice [1]:" 1)" = 2 ]; then
+      layout=$(ask "Choice [1]:" 1)
+      [[ $layout = 1 || $layout = 2 ]] || die "choose 1 or 2"
+      if [ "$layout" = 2 ]; then
         dual=true
         ss=$(blockdev --getss "$disk")
         first=$(sgdisk -F "$disk" | tail -n 1)
@@ -228,7 +248,8 @@ let
       ram=$(awk '/MemTotal/ { printf "%d", $2 / 1048576 + 0.5 }' /proc/meminfo)
       swap=$(ask "Swap in GiB [$ram]:" "$ram")
       [[ $swap =~ ^[0-9]+$ ]] || die "not a number: $swap"
-      if [ "$dual" = true ] && [ $((freegib - swap - 1)) -lt 40 ]; then
+      if [ "$dual" = false ]; then freegib=$(( $(blockdev --getsize64 "$disk") / 1073741824 )); fi
+      if [ $((freegib - swap - 1)) -lt 40 ]; then
         die "the free space (''${freegib} GiB) is too small: swap and the EFI partition take $((swap + 1)) GiB, the system wants at least 40 more"
       fi
 
@@ -300,6 +321,8 @@ let
         echo "''${bold}Only the free space of $disk''${off} is used (3 new partitions: dotnix-efi, dotnix-swap, dotnix-luks): the others stay as they are"
       fi
       [ "$(ask "Type the disk path again to go on:" "")" = "$disk" ] || die "cancelled"
+
+      check_disk "$disk"
 
       # the live session's heavy services, out of the way of nix (the live
       # system lives in RAM; evaluating the flake alone takes some GB)

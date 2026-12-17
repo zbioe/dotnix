@@ -12,6 +12,7 @@ let
   instrumentation = "${nixpkgs}/nixos/modules/testing/test-instrumentation.nix";
   answers = lib.concatStringsSep "\\n" [
     "/dev/vda" # disk
+    "1" # whole disk
     "vmtest" # host
     "1" # impermanence
     "16" # swap in GiB: room for nix copying from the ISO
@@ -85,6 +86,13 @@ in
     installer.wait_for_unit("multi-user.target")
     installer.succeed("udevadm settle")
     installer.succeed("test -d /sys/firmware/efi")
+
+    with subtest("preflight checks the disk without installing"):
+        installer.succeed("dotnix-install --check /dev/vda")
+        installer.fail("dotnix-install --check /dev/vdb")
+        installer.fail("dotnix-install --check /dev/null")
+        installer.fail("printf '/dev/vda\\ninvalid\\n' | dotnix-install")
+        installer.succeed('test -z "$(lsblk -nr -o NAME /dev/vda | tail -n +2)"')
 
     with subtest("dotnix-install, offline"):
         status, _ = installer.execute("printf '${answers}\\n' | dotnix-install >&2", timeout=None)
