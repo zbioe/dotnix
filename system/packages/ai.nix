@@ -18,6 +18,7 @@ in
       [
         unstable.harbor-cli # local AI stacks
         unstable.claude-code # coding agent
+        unstable.codex # OpenAI's coding agent (the Rust CLI)
         unstable.antigravity-cli # google coding agent
         unstable.zed-editor # editor with AI
         unstable.code-cursor # editor with AI
