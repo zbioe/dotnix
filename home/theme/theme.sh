@@ -136,6 +136,9 @@ apply() {
   # who changed it, for when the theme is not the expected one
   logger -t theme "$name-$mode ($cmd, from $(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" || true
   swap "$v" "$state/current"
+  # Reload only ClassicUI, without starting Fcitx on other desktops.
+  busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller \
+    org.fcitx.Fcitx.Controller1 ReloadAddonConfig s classicui 2>/dev/null || true
   font_write
   icon_write
 

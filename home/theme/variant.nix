@@ -711,6 +711,7 @@ let
 in
 pkgs.runCommandLocal "theme-${id}" { } ''
   mkdir -p $out/gtk-theme/gtk-3.0 $out/gtk-theme/gtk-4.0 $out/emacs
+  ln -s ${import ./fcitx5.nix { inherit pkgs c; }} $out/fcitx5
 
   # GTK3 (and plain GTK4) follow a named theme, reloaded when gtk-theme changes
   for v in 3 4; do
