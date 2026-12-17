@@ -84,6 +84,11 @@ An option's name is its file's path (`dotnix.storage.backup` is
 `system/storage/backup.nix`); all off by default. `nix run .#options -- te`
 lists a host's.
 
+## Operations
+
+[Health, updates and recovery](docs/operations.md) · `dotnix doctor` or
+**Super+D → S → D**. From this checkout, `nix run .#dotnix -- doctor`.
+
 ## Install
 
 ```sh
@@ -148,6 +153,10 @@ nix run .#usb-stick -- create [--keep-key] /dev/sdX .#iso-full ~/Downloads/zorin
 nix run .#usb-stick -- add /dev/sdX other.iso
 nix run .#usb-stick -- list /dev/sdX
 ```
+
+Fedora Live images with LiveOS and the pxeboot kernel and initrd are
+recognized. The VM checks adding, listing and removing a synthetic Fedora
+image. Boot a real image on the intended hardware before relying on it.
 
 ## Checks
 
