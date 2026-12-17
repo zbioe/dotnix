@@ -86,8 +86,6 @@ let
       }
 
       check() {
-        exec 9>"$state/lock"
-        flock -n 9 || { echo "already checking"; return 0; }
         [ -f "$flake/flake.lock" ] || { echo "no flake.lock in $flake"; return 1; }
         echo checking > "$state/phase"
         trap 'rm -f "$state/phase"' RETURN
@@ -98,6 +96,7 @@ let
         rm -rf "$stage"
         mkdir -p "$stage"
         git -C "$flake" ls-files -co --exclude-standard -z | tar -C "$flake" --null -T - -cf - | tar -C "$stage" -xf -
+        sha256sum "$stage/flake.nix" "$stage/flake.lock" | cut -d' ' -f1 > "$state/base"
         newest_versions
         local update=()
         for i in $(inputs); do
@@ -130,7 +129,7 @@ let
         fi
 
         # built and offered already
-        if cmp -s "$stage/flake.lock" "$state/ready.lock" 2>/dev/null && [ -e "$state/ready" ]; then
+        if cmp -s "$stage/flake.lock" "$state/ready.lock" 2>/dev/null && cmp -s "$state/base" "$state/ready.base" && [ -e "$state/ready" ]; then
           echo ready > "$state/result"
           echo "ready: flake-updates apply"
           return 0
@@ -159,14 +158,15 @@ let
             sort -u > "$state/warnings" || true
           cp "$stage/flake.lock" "$state/ready.lock"
           cp "$stage/flake.nix" "$state/ready.flake.nix"
-          sha256sum "$flake/flake.nix" > "$state/ready.flake-nix"
+          cp "$state/base" "$state/ready.base"
+          nix store diff-closures /run/current-system "$state/system" > "$state/diff" || rm -f "$state/diff"
           date +%F > "$state/ready"
           echo ready > "$state/result"
           say "ready: $names"
           if [ "$mode" = auto ]; then
             apply --auto
           elif [ "''${1:-}" = --background ]; then
-            action=$(notify_send -A apply="Apply" -A show="Details" "Update ready" "Built and tested: $names")
+            action=$(notify_send -A apply="Apply" -A show="Details" "Update ready" "Built: $names")
             case "$action" in
               apply) apply ;;
               show) panel ;;
@@ -183,39 +183,7 @@ let
         fi
       }
 
-      apply() {
-        if [ ! -e "$state/ready" ]; then
-          echo "nothing ready (flake-updates check)"
-          return 1
-        fi
-        # its inputs were chosen for the flake.nix of then
-        if ! sha256sum -c --status "$state/ready.flake-nix" 2>/dev/null; then
-          echo "flake.nix changed since the update was built: checking again"
-          rm -f "$state/ready"
-          check
-          return 0
-        fi
-        cp "$state/ready.lock" "$flake/flake.lock"
-        # (a version moved there too: proton-pass)
-        cmp -s "$state/ready.flake.nix" "$flake/flake.nix" || cp "$state/ready.flake.nix" "$flake/flake.nix"
-        rm -f "$state/ready"
-        if [ "''${1:-}" = --auto ]; then
-          # home now, system at the next boot (system/core/updates.nix)
-          "$state/home/activate" > "$state/apply.log" 2>&1 || true
-          readlink -f "$state/system" > "$state/pending-system"
-          if systemctl start dotnix-update-boot.service; then
-            echo pending-boot > "$state/result"
-            say "applied: home now, system at the next boot"
-            notify_send -u low "Update applied" "Home updated; the system switches at the next boot"
-          else
-            say "could not set the next boot (journalctl -u dotnix-update-boot)"
-          fi
-        else
-          say "applying (rebuild)"
-          echo applying > "$state/result"
-          exec rebuild
-        fi
-      }
+      ${builtins.readFile ./apply.sh}
 
       status_json() {
         local last=0 result=none phase=idle
@@ -254,6 +222,13 @@ let
       }
 
       case "''${1:-check}" in
+        check|--timer|apply)
+          exec 9>"$state/lock"
+          flock -n 9 || { echo "update already running"; exit 1; }
+          ;;
+      esac
+      case "''${1:-check}" in
+        diff) cat "$state/diff" ;;
         check) check ;;
         --timer) if due; then check --background; fi ;;
         apply) apply ;;
@@ -286,13 +261,16 @@ let
             echo "--- warnings of the last build (to fix before they become errors)"
             cat "$state/warnings"
           fi
+          if [ "$(cat "$state/result" 2>/dev/null)" = activation-failed ]; then
+            tail -n 60 "$state/apply.log"
+          fi
           if [ "$(cat "$state/result" 2>/dev/null)" = failed ]; then
             echo "--- build"
             tail -n 60 "$state/build.log"
           fi
           ;;
         *)
-          echo "usage: flake-updates [check | apply | status [--json] | set KEY VALUE | log]"
+          echo "usage: flake-updates [check | apply | diff | status [--json] | set KEY VALUE | log]"
           exit 1
           ;;
       esac

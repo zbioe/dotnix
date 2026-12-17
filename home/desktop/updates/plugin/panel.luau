@@ -92,6 +92,9 @@ local function headline()
   if r == "available" then
     return "bell", "primary", `{n} input{n == 1 and "" or "s"} with updates`
   end
+  if r == "activation-failed" then
+    return "alert-triangle", "error", "Activation failed · see flake-updates log"
+  end
   if r == "failed" then
     return "alert-triangle", "error", "The update doesn't build yet"
   end

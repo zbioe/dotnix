@@ -42,6 +42,10 @@ lib.mapAttrs' (
 ) self.homeConfigurations
 // {
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) dotnix-key usb-stick;
+  updates = pkgs.runCommand "update-tests" { } ''
+    bash ${./updates.sh} ${../home/desktop/updates/apply.sh}
+    touch $out
+  '';
   doctor = pkgs.runCommand "doctor-tests" { } ''
     cd ${../pkgs/dotnix}
     ${pkgs.python3}/bin/python3 -B -m unittest

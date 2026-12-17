@@ -27,8 +27,15 @@ in
           exit 1
         }
         [ -x "$system/bin/switch-to-configuration" ] || exit 1
-        ${config.nix.package}/bin/nix-env -p /nix/var/nix/profiles/system --set "$system"
-        "$system/bin/switch-to-configuration" boot
+        profile=/nix/var/nix/profiles/system
+        previous=$(readlink -e "$profile")
+        ${config.nix.package}/bin/nix-env -p "$profile" --set "$system"
+        if ! "$system/bin/switch-to-configuration" boot; then
+          echo "boot activation failed, restoring $previous" >&2
+          ${config.nix.package}/bin/nix-env -p "$profile" --set "$previous"
+          "$previous/bin/switch-to-configuration" boot
+          exit 1
+        fi
       '';
     };
 
