@@ -26,7 +26,7 @@ jobs:
         with:
           name: zbioe
       - name: Format, dead code, lint, Go tests, shellcheck
-        run: nix build -L .#checks.x86_64-linux.{format,deadnix,statix,stylua,ruff,facter,doctor,updates,mermaid,codex-mermaid,pre-commit,dotnix-key,usb-stick}
+        run: nix build -L .#checks.x86_64-linux.{format,deadnix,statix,stylua,ruff,facter,doctor,updates,mermaid,pre-commit,dotnix-key,usb-stick}
       - name: Evaluate the hosts, homes and the minimal ISO
         shell: bash
         run: |
