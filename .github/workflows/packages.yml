@@ -30,6 +30,7 @@ jobs:
           ai_memory=$(nix eval --raw .#homeConfigurations.te.config.home.packages --apply \
             'ps: (builtins.head (builtins.filter (p: builtins.match "ai-memory.*" (p.name or "") != null) ps)).drvPath')
           nix build -L --no-link --print-out-paths \
+            .#codex \
             .#homeConfigurations.te.config.programs.noctalia.package \
             .#nixosConfigurations.te.config.programs.mango.package \
             "$ai_memory^out"

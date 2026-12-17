@@ -65,7 +65,13 @@ the locked disk. Disabling the option does not encrypt an existing keyring.
 
 ## Mermaid in the terminal
 
-In tmux press **Ctrl+Q**, then **Shift+G**. The latest diagram in the pane
+The dotnix build of Codex draws supported Mermaid fences inline. For
+flowcharts rejected by the native parser it retries with plain nodes and
+edges, omitting group boxes, style declarations and emoji presentation
+selectors. Copying the message still gives the original Markdown. The
+renderer keeps its width and size limits.
+
+For the original colors, groups and zoom, in tmux press **Ctrl+Q**, then **Shift+G**. The latest diagram in the pane
 opens in a temporary window. Use **+** and **-** to zoom, **h j k l** to pan,
 **0** to fit and **q** to return. Foot displays the image via Sixel.
 

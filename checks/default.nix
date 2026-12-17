@@ -46,6 +46,10 @@ lib.mapAttrs' (
     bash ${./updates.sh} ${../home/desktop/updates/apply.sh}
     touch $out
   '';
+  codex-mermaid = import ./codex-mermaid.nix {
+    inherit pkgs;
+    inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) codex;
+  };
   mermaid = pkgs.runCommand "mermaid-tests" { } ''
     cd ${../pkgs/mermaid}
     ${pkgs.python3}/bin/python3 -B -m unittest
