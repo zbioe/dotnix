@@ -50,6 +50,10 @@ let
     # (stays there: a key would go on)
     echo 'read' >> root/boot/grub/loopback.cfg
   '';
+  fedoraIso = fakeIso "fedora-live" ''
+    mkdir -p root/{LiveOS,images/pxeboot}
+    touch root/LiveOS/squashfs.img root/images/pxeboot/{vmlinuz,initrd.img}
+  '';
   winIso = fakeIso "windows" "echo setup > root/setup.txt";
 
   ovmf = "${pkgs.OVMF.fd}/FV/OVMF.fd";
@@ -129,6 +133,10 @@ in
         machine.wait_until_succeeds("test -b /dev/sda")
         out = machine.succeed("echo -n pass | usb-stick create --yes --serial /dev/sda ${oursIso} ${loopIso} 2>&1")
         assert "opens /dev/vdb" in out, out
+        machine.succeed("usb-stick add /dev/sda ${fedoraIso}")
+        listing = machine.succeed("usb-stick list /dev/sda")
+        assert any("fedora-live.iso" in line and line.endswith("fedora") for line in listing.splitlines()), listing
+        machine.succeed("usb-stick remove /dev/sda fedora-live.iso")
         out = machine.fail("usb-stick add /dev/sda ${winIso} 2>&1")
         assert "not a Linux ISO" in out, out
         out = machine.fail("usb-stick add /dev/sda ${officialIso} 2>&1")

@@ -84,7 +84,7 @@ resolve_iso() {
   die "$1: not an ISO file or a flake output with one"
 }
 
-# iso_kind: how GRUB boots it from a file (loopback, nixos), or nothing.
+# iso_kind: how GRUB boots it from a file (loopback, nixos, fedora iso-scan), or nothing.
 iso_kind() {
   local dir="$work/probe" kind=""
   mkdir -p "$dir"
@@ -95,6 +95,8 @@ iso_kind() {
     kind=nixos
   elif [ -e "$dir/EFI/nixos-installer-image" ]; then
     kind=nixos-upstream
+  elif [ -f "$dir/LiveOS/squashfs.img" ] && [ -f "$dir/images/pxeboot/vmlinuz" ] && [ -f "$dir/images/pxeboot/initrd.img" ]; then
+    kind=fedora
   fi
   as_root umount "$dir"
   echo "$kind"
@@ -198,7 +200,7 @@ check_isos() {
     if [ "$kind" = nixos-upstream ]; then
       die "$arg: an upstream NixOS ISO can't read the stick (its initrd has no ext4): use one built from this flake (.#iso-full, .#iso-minimal)"
     fi
-    [ -n "$kind" ] || die "$arg: not a Linux ISO that boots from a file (no boot/grub/loopback.cfg, not NixOS)"
+    [ -n "$kind" ] || die "$arg: not a Linux ISO that boots from a file (no loopback.cfg, NixOS or Fedora Live image)"
     for seen in "${names[@]}"; do
       [ "$seen" != "$name" ] || die "two ISOs named $name"
     done
@@ -302,6 +304,8 @@ for pass in supported other; do
       kind=loopback
     elif [ -f (probe)/EFI/nixos-installer-image -a -f (probe)/.dotnix-findiso ]; then
       kind=nixos
+    elif [ -f (probe)/LiveOS/squashfs.img -a -f (probe)/images/pxeboot/vmlinuz -a -f (probe)/images/pxeboot/initrd.img ]; then
+      kind=fedora
     fi
     loopback -d probe
     if [ "$pass" = supported -a "$kind" = loopback ]; then
@@ -319,6 +323,15 @@ for pass in supported other; do
         loopback loop "$iso_path"
         set root=(loop)
         configfile /EFI/BOOT/grub.cfg
+      }
+    elif [ "$pass" = supported -a "$kind" = fedora ]; then
+      menuentry "$iso" "$iso" --class linux {
+        set iso_path="$2"
+        export iso_path
+        loopback loop "$iso_path"
+        probe --label --set=isolabel (loop)
+        linux (loop)/images/pxeboot/vmlinuz root=live:CDLABEL=$isolabel rd.live.image iso-scan/filename=$iso_path quiet rhgb
+        initrd (loop)/images/pxeboot/initrd.img
       }
     elif [ "$pass" = other -a "$kind" = other ]; then
       menuentry "$iso (not supported)" "$iso" {
@@ -491,7 +504,7 @@ list_open() {
     any=1
     kind=$(iso_kind "$f")
     case $kind in
-    loopback | nixos) ;;
+    loopback | nixos | fedora) ;;
     nixos-upstream) kind="not supported (upstream NixOS)" ;;
     *) kind="not supported" ;;
     esac
