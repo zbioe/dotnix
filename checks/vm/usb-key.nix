@@ -35,6 +35,23 @@ in
         enable = true;
         timeout = 30;
       };
+      # The driver reads complete lines, but password prompts have no trailing
+      # newline. Flush the serial output while a question is pending.
+      boot.initrd.systemd.services.flush-password-prompt = {
+        wantedBy = [ "sysinit.target" ];
+        unitConfig.DefaultDependencies = false;
+        script = ''
+          while true; do
+            sleep 1
+            for request in /run/systemd/ask-password/ask.*; do
+              if [ -f "$request" ]; then
+                echo > /dev/ttyS0
+                break
+              fi
+            done
+          done
+        '';
+      };
       boot.initrd.systemd.services.dotnix-key.serviceConfig.StandardError = "journal+console";
     };
   };
