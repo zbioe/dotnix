@@ -207,6 +207,9 @@ let
         "Leader menu: then one key (Space searches everything)"
     )
     ++ [
+      (k "System" "SUPER,comma" "spawn,noctalia msg panel-toggle dotnix/theme:picker"
+        "Themes and dark mode"
+      )
       (k "System" "SUPER,slash" "spawn,noctalia msg panel-toggle dotnix/keys:list" "This shortcut list")
       (k "System" "SUPER,v" "spawn,noctalia msg panel-toggle clipboard" "Clipboard history")
       (k "System" "SUPER,n" "spawn,noctalia msg notification-clear-active"

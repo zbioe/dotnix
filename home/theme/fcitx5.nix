@@ -1,5 +1,9 @@
 # Fcitx stretches the middle of each image, preserving the rounded corners.
-{ pkgs, c }:
+{
+  pkgs,
+  c,
+  id,
+}:
 let
   margins = x: y: ''
     Left=${toString x}
@@ -27,8 +31,9 @@ let
     [${name}/Highlight/Margin]
     ${margins 7 7}
   '';
+  themeName = "dotnix-${id}";
 in
-pkgs.runCommandLocal "fcitx5-dotnix" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+pkgs.runCommandLocal "fcitx5-${themeName}" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
   mkdir -p "$out"
   cd "$out"
   magick -size 32x32 xc:none -fill '${c.base00}' -stroke '${c.base03}' \
@@ -38,7 +43,7 @@ pkgs.runCommandLocal "fcitx5-dotnix" { nativeBuildInputs = [ pkgs.imagemagick ];
   cp ${pkgs.fcitx5}/share/fcitx5/themes/default/{arrow,radio,prev,next}.png .
   cat > theme.conf <<'THEME'
   [Metadata]
-  Name=Dotnix
+  Name=${themeName}
   Version=1
   ScaleWithDPI=True
 

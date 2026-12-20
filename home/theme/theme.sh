@@ -226,13 +226,12 @@ case "${1:-status}" in
     [ "${2:?$(usage)}" = "$mode" ] && exit 0
     [ "$(noctalia msg theme-mode-get 2>/dev/null)" = "$2" ] || exit 0
     echo off > "$state/auto"
-    mode=$2
+    mode=${2:?$(usage)}
     apply
     ;;
   mode)
-    [ "${2:?$(usage)}" = "$mode" ] && exit 0
     echo off > "$state/auto" # a manual choice ends the day/night schedule
-    mode=$2
+    mode=${2:?$(usage)}
     apply
     ;;
   toggle)

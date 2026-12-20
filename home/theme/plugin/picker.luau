@@ -183,8 +183,12 @@ render = function()
   local q = query:lower()
   local entries = {}
   for _, entry in ipairs(data.themes or {}) do
-    if q == "" or entry.name:lower():find(q, 1, true) then
-      table.insert(entries, entry)
+    if q == "" or title(entry.name):lower():find(q:gsub("-", " "), 1, true) then
+      if entry.name == current.name then
+        table.insert(entries, 1, entry)
+      else
+        table.insert(entries, entry)
+      end
     end
   end
 
@@ -209,6 +213,7 @@ render = function()
 end
 
 function onOpen(_context)
+  query = ""
   closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
   refresh()
   render()

@@ -32,7 +32,12 @@ font_find() {
 font_file() {
   mkdir -p "${1%/*}"
   cat >"$1.tmp.$$"
-  mv -f "$1.tmp.$$" "$1"
+  # Rewriting unchanged font/icon files reloads Noctalia and its theme picker.
+  if cmp -s "$1.tmp.$$" "$1"; then
+    rm -f "$1.tmp.$$"
+  else
+    mv -f "$1.tmp.$$" "$1"
+  fi
 }
 
 # points to CSS pixels (96 dpi); a size with one decimal (awk: always a dot)

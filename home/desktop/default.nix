@@ -70,22 +70,26 @@
       categories = [ "Development" ];
     };
 
-    home.file."${config.xdg.dataHome}/fcitx5/themes/dotnix" =
+    home.file =
       lib.mkIf (config.dotnix.theme.enable && osConfig.dotnix.desktop.inputMethod == "fcitx5")
-        {
-          source = config.lib.file.mkOutOfStoreSymlink "${config.xdg.stateHome}/theme/current/fcitx5";
-        };
-    xdg.configFile."fcitx5/conf/classicui.conf" =
-      lib.mkIf (config.dotnix.theme.enable && osConfig.dotnix.desktop.inputMethod == "fcitx5")
-        {
-          text = ''
-            Theme=dotnix
-            DarkTheme=dotnix
-            UseAccentColor=False
-            Font=Sans 11
-            MenuFont=Sans 11
-          '';
-        };
+        (
+          let
+            theme = config.dotnix.theme;
+          in
+          {
+            "${config.xdg.configHome}/fcitx5/conf/classicui.conf".source =
+              config.lib.file.mkOutOfStoreSymlink "${config.xdg.stateHome}/theme/current/classicui.conf";
+          }
+          // lib.concatMapAttrs (
+            name: palette:
+            lib.mapAttrs' (
+              mode: _:
+              lib.nameValuePair "${config.xdg.dataHome}/fcitx5/themes/dotnix-${name}-${mode}" {
+                source = "${theme.index}/${name}-${mode}/fcitx5";
+              }
+            ) palette.schemes
+          ) theme.themes
+        );
 
     # Fcitx can't hand the keyboard layout to mango (it comes from the mango
     # config anyway): no warning about it at every login

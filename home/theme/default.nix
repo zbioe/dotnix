@@ -130,6 +130,7 @@ let
     name = "theme";
     runtimeInputs = with pkgs; [
       coreutils
+      diffutils
       jq # theme icons
       glib
       procps
