@@ -32,7 +32,9 @@ end
 
 -- runs `theme ARGS...` (argv, no shell) and redraws with the new state
 local function theme(...)
-  local argv = { data.theme, ... }
+  -- The panel can close or reload while the desktop is still switching.
+  -- Let the user manager own the job even if the callback disappears.
+  local argv = { "systemd-run", "--user", "--collect", "--quiet", "--wait", data.theme, ... }
   noctalia.runAsync(argv, function(_result)
     refresh()
     render()

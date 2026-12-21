@@ -153,29 +153,6 @@ apply() {
   dconf write /org/gnome/desktop/interface/gtk-theme "'nix-$name-$mode'"
   dconf write /org/gnome/desktop/interface/icon-theme "'$(icon_apps_theme "$mode")'"
 
-  # running terminals (foot directly, tmux panes via their own pty); not the
-  # SSH logins, whose terminal is on the machine they come from
-  ssh_pts=" $(who 2>/dev/null | awk '$NF ~ /^\(/ { printf "%s ", $2 }')"
-  for pts in /dev/pts/[0-9]*; do
-    case "$ssh_pts" in *" ${pts#/dev/}"*) continue ;; esac
-    if [ -O "$pts" ] && [ -w "$pts" ]; then
-      timeout 1 cp "$v/terminal.seq" "$pts" 2>/dev/null || true
-    fi
-  done
-
-  # running fish shells: a universal variable change fires their handler
-  fish -c "set -U __nix_theme $name-$mode-$(date +%s%N)" 2>/dev/null || true
-
-  if command -v emacsclient >/dev/null; then
-    timeout 5 emacsclient --eval "(load \"$v/emacs.el\" nil t)" >/dev/null 2>&1 || true
-  fi
-
-  # running neovims listen on $XDG_RUNTIME_DIR/nvim.*.0
-  for sock in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/nvim.*.0; do
-    [ -S "$sock" ] || continue
-    timeout 2 nvim --server "$sock" --remote-send "<Cmd>luafile $v/nvim.lua<CR>" >/dev/null 2>&1 || true
-  done
-
   qt_conf
   discord_css
   reload_terminals
@@ -202,6 +179,34 @@ apply() {
       cat "$v/brave-color" > /run/nix-theme/brave-reload
     fi
   fi
+
+  # running terminals (foot directly, tmux panes via their own pty); not the
+  # SSH logins, whose terminal is on the machine they come from
+  ssh_pts=" $(who 2>/dev/null | awk '$NF ~ /^\(/ { printf "%s ", $2 }')"
+  # Codex caches truecolor styles at startup. Keep its matching background
+  # until the foreground command exits and fish restores the current palette.
+  local codex_pts
+  codex_pts=$(ps -C codex -o tty=,pgid=,tpgid= | awk '$2 == $3 {print $1}' || true)
+  for pts in /dev/pts/[0-9]*; do
+    if grep -Fxq "${pts#/dev/}" <<<"$codex_pts"; then continue; fi
+    case "$ssh_pts" in *" ${pts#/dev/}"*) continue ;; esac
+    if [ -O "$pts" ] && [ -w "$pts" ]; then
+      timeout 1 cp "$v/terminal.seq" "$pts" 2>/dev/null || true
+    fi
+  done
+
+  # running fish shells: a universal variable change fires their handler
+  fish -c "set -U __nix_theme $name-$mode-$(date +%s%N)" 2>/dev/null || true
+
+  if command -v emacsclient >/dev/null; then
+    timeout 5 emacsclient --eval "(load \"$v/emacs.el\" nil t)" >/dev/null 2>&1 || true
+  fi
+
+  # running neovims listen on $XDG_RUNTIME_DIR/nvim.*.0
+  for sock in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/nvim.*.0; do
+    [ -S "$sock" ] || continue
+    timeout 2 nvim --server "$sock" --remote-send "<Cmd>luafile $v/nvim.lua<CR>" >/dev/null 2>&1 || true
+  done
 }
 
 case "${1:-status}" in

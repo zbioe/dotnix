@@ -279,6 +279,12 @@ in
         test -r ${stateDir}/current/fish.fish; and source ${stateDir}/current/fish.fish
       end
       __nix_theme_apply
+      function __nix_theme_restore --on-event fish_postexec
+        if string match -qr '(^|[ /])codex( |$)' -- "$argv[1]"
+          not set -q SSH_CONNECTION; and test -r ${stateDir}/current/terminal.seq; and isatty stdout
+          and cat ${stateDir}/current/terminal.seq
+        end
+      end
       not set -q SSH_CONNECTION; and test -r ${stateDir}/current/terminal.seq; and isatty stdout
       and cat ${stateDir}/current/terminal.seq
     '';
