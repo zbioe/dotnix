@@ -24,7 +24,10 @@ let
         CrowdStrike Falcon Sensor is proprietary. Download the Ubuntu/Debian amd64 .deb
         from your organization and add it to the Nix store:
           cp <downloaded.deb> /tmp/${debName}
-          nix-store --add-fixed sha256 /tmp/${debName}
+          nix-store --realise --add-root ~/.local/state/nix/gcroots-manual/falcon-sensor.deb \
+            $(nix-store --add-fixed sha256 /tmp/${debName})
+        (the root keeps it: only the build uses it, so a store cleanup would drop
+        it, and it can't be downloaded again)
       '';
     };
 
