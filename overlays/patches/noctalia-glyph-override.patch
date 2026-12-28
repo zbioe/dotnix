@@ -1,8 +1,8 @@
 diff --git a/lib/render/render_context.cpp b/lib/render/render_context.cpp
-index 1c4ead0..66a087e 100644
+index 9b0cea0..b803f29 100644
 --- a/lib/render/render_context.cpp
 +++ b/lib/render/render_context.cpp
-@@ -152,6 +152,11 @@ void RenderContext::setTextFontFamily(std::string family) {
+@@ -148,6 +148,11 @@ void RenderContext::setTextScale(float scale) {
    ++m_textMetricsGeneration;
  }
  
@@ -15,7 +15,7 @@ index 1c4ead0..66a087e 100644
    if (m_textBaseDirRtl == rtl) {
      return;
 diff --git a/lib/render/render_context.h b/lib/render/render_context.h
-index 13a5344..f650401 100644
+index 5331eb6..99ab49b 100644
 --- a/lib/render/render_context.h
 +++ b/lib/render/render_context.h
 @@ -37,6 +37,8 @@ public:
@@ -24,22 +24,22 @@ index 13a5344..f650401 100644
    void setTextFontFamily(std::string family);
 +  // shell.glyph_font: drawn for the codepoints GlyphRegistry overrides
 +  void setGlyphOverrideFont(const std::string& path);
-   void setTextBaseDirection(bool rtl);
-   void notifyFontConfigChanged();
- 
+   // Default multiplier for every text size, for targets without their own (RenderTarget::setTextScale).
+   // Clamped by clampTextScale(). Bumps the text metrics generation.
+   void setTextScale(float scale);
 diff --git a/lib/render/text/cairo_glyph_renderer.cpp b/lib/render/text/cairo_glyph_renderer.cpp
-index b067da8..9f12ccb 100644
+index 2fffb87..60a46b8 100644
 --- a/lib/render/text/cairo_glyph_renderer.cpp
 +++ b/lib/render/text/cairo_glyph_renderer.cpp
-@@ -2,6 +2,7 @@
- 
+@@ -3,6 +3,7 @@
  #include "render/backend/render_backend.h"
+ #include "render/core/render_math.h"
  #include "render/core/texture_manager.h"
 +#include "render/text/glyph_registry.h"
  
  #include <cairo-ft.h>
  #include <cairo.h>
-@@ -111,6 +112,46 @@ void CairoGlyphRenderer::initialize(const std::string& fontPath, RenderBackend*
+@@ -100,6 +101,46 @@ void CairoGlyphRenderer::initialize(const std::string& fontPath, RenderBackend*
    m_cache.reserve(kMaxCacheEntries + 16);
  }
  
@@ -86,15 +86,15 @@ index b067da8..9f12ccb 100644
  void CairoGlyphRenderer::invalidateGlyphTextures() {
    for (auto& [key, entry] : m_cache) {
      if (m_textureManager != nullptr) {
-@@ -138,6 +179,7 @@ void CairoGlyphRenderer::cleanup() {
-   m_lru.clear();
-   m_cacheBytes = 0;
+@@ -120,6 +161,7 @@ void CairoGlyphRenderer::abandonGlyphTextures() noexcept {
+ void CairoGlyphRenderer::cleanup() {
+   invalidateGlyphTextures();
  
 +  dropOverrideFont();
    if (m_fontOptions != nullptr) {
      cairo_font_options_destroy(m_fontOptions);
      m_fontOptions = nullptr;
-@@ -183,19 +225,20 @@ void CairoGlyphRenderer::evictIfNeeded() {
+@@ -165,19 +207,20 @@ void CairoGlyphRenderer::evictIfNeeded() {
  
  CairoGlyphRenderer::TextMetrics
  CairoGlyphRenderer::measureGlyph(float contentScale, char32_t codepoint, float fontSize) {
@@ -118,7 +118,7 @@ index b067da8..9f12ccb 100644
    if (scaledFont == nullptr || cairo_scaled_font_status(scaledFont) != CAIRO_STATUS_SUCCESS) {
      if (scaledFont != nullptr) {
        cairo_scaled_font_destroy(scaledFont);
-@@ -228,15 +271,19 @@ CairoGlyphRenderer::lookupOrRasterize(float contentScale, char32_t codepoint, fl
+@@ -210,15 +253,19 @@ CairoGlyphRenderer::lookupOrRasterize(float contentScale, char32_t codepoint, fl
      return &it->second;
    }
  
@@ -182,7 +182,7 @@ index 1ae402f..caa88af 100644
    RenderBackend* m_backend = nullptr;
    TextureManager* m_textureManager = nullptr;
 diff --git a/lib/render/text/glyph_registry.cpp b/lib/render/text/glyph_registry.cpp
-index 0033659..c735f76 100644
+index 31bfaa1..d329c95 100644
 --- a/lib/render/text/glyph_registry.cpp
 +++ b/lib/render/text/glyph_registry.cpp
 @@ -225,6 +225,43 @@ const std::unordered_map<std::string, std::string_view> kAliases = {
@@ -230,7 +230,7 @@ index 0033659..c735f76 100644
    if (parseCodepointLiteral(name).has_value()) {
      return true;
 diff --git a/lib/render/text/glyph_registry.h b/lib/render/text/glyph_registry.h
-index ac9e5d0..06886d7 100644
+index 79e0993..75a23d3 100644
 --- a/lib/render/text/glyph_registry.h
 +++ b/lib/render/text/glyph_registry.h
 @@ -16,6 +16,14 @@ namespace GlyphRegistry {
@@ -262,7 +262,7 @@ index 32e85b0..972250e 100644
      return false;
    }
 diff --git a/src/app/application_ui.cpp b/src/app/application_ui.cpp
-index 918fcaf..fef2915 100644
+index ee67074..8801fe5 100644
 --- a/src/app/application_ui.cpp
 +++ b/src/app/application_ui.cpp
 @@ -1,3 +1,4 @@
@@ -270,16 +270,16 @@ index 918fcaf..fef2915 100644
  #include "app/main_loop.h"
  #include "application.h"
  #include "application_internal.h"
-@@ -109,6 +110,8 @@ void Application::initUiRenderSurfacesAndSettings() {
+@@ -111,6 +112,8 @@ void Application::initUiRenderSurfacesAndSettings() {
      m_asyncTextureCache.setMakeCurrentCallback([this] { m_renderContext.backend().makeCurrentNoSurface(); });
    }
-   m_renderContext.setTextFontFamily(m_configService.config().shell.fontFamily);
+   syncShellFont();
 +  GlyphRegistry::setOverrides(m_configService.config().shell.glyphMap);
 +  m_renderContext.setGlyphOverrideFont(m_configService.config().shell.glyphFont);
    Style::setRtl(i18n::Service::instance().rtl());
    m_renderContext.setTextBaseDirection(i18n::Service::instance().rtl());
    m_wallpaper.initialize(m_wayland, &m_configService, &m_renderContext, &m_sharedTextureCache, &m_themeService);
-@@ -1104,6 +1107,24 @@ void Application::initWidgetControllersAndCallbacks() {
+@@ -1135,6 +1138,24 @@ void Application::initWidgetControllersAndCallbacks() {
        "shell-font-family"
    );
  
@@ -305,10 +305,10 @@ index 918fcaf..fef2915 100644
    m_configService.addReloadCallback(
        [this, lastRtl] mutable {
 diff --git a/src/config/config_types.h b/src/config/config_types.h
-index 44e32d1..e8b5ac7 100644
+index 5b7e090..3a25787 100644
 --- a/src/config/config_types.h
 +++ b/src/config/config_types.h
-@@ -1372,6 +1372,10 @@ struct ShellConfig {
+@@ -1378,6 +1378,10 @@ struct ShellConfig {
    bool settingsExpandAllGroups = false;
    bool settingsWindowTranslucent = false;
    bool showLocation = true;
@@ -316,19 +316,19 @@ index 44e32d1..e8b5ac7 100644
 +  std::string glyphFont;
 +  /// "name=U+XXXX,...": glyph names and their codepoints in glyph_font
 +  std::string glyphMap;
+   AppIconSource appIconSource = AppIconSource::DESKTOP;
    std::optional<ColorSpec> appIconColor;
    bool launchAppsAsSystemdServices = false;
-   std::string launchAppsCustomCommand;
 diff --git a/src/config/schema/config_schema_shell.cpp b/src/config/schema/config_schema_shell.cpp
-index 041849f..c8b2447 100644
+index d6603a8..6567678 100644
 --- a/src/config/schema/config_schema_shell.cpp
 +++ b/src/config/schema/config_schema_shell.cpp
-@@ -457,6 +457,8 @@ namespace noctalia::config::schema {
+@@ -456,6 +456,8 @@ namespace noctalia::config::schema {
          field(&ShellConfig::settingsExpandAllGroups, "settings_expand_all_groups"),
          field(&ShellConfig::settingsWindowTranslucent, "settings_window_translucent"),
          field(&ShellConfig::showLocation, "show_location"),
 +        stringIfNonEmptyField(&ShellConfig::glyphFont, "glyph_font"),
 +        stringIfNonEmptyField(&ShellConfig::glyphMap, "glyph_map"),
+         enumField(&ShellConfig::appIconSource, "app_icon_source", kAppIconSources),
          colorSpecField(&ShellConfig::appIconColor, "app_icon_color", /*alwaysEmit=*/false),
          field(&ShellConfig::launchAppsAsSystemdServices, "launch_apps_as_systemd_services"),
-         field(&ShellConfig::launchAppsCustomCommand, "launch_apps_custom_command"),

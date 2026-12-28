@@ -81,7 +81,7 @@
     # to the newest stable one (by hand: the version here, then
     # `nix flake update proton-pass`)
     proton-pass = {
-      url = "file+https://proton.me/download/pass/linux/proton-pass_1.42.0_amd64.deb";
+      url = "file+https://proton.me/download/pass/linux/proton-pass_1.46.0_amd64.deb";
       flake = false;
     };
     bwt = {
