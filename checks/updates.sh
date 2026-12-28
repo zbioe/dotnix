@@ -50,3 +50,20 @@ for scenario in stale home boot success; do
       ;;
   esac
 done
+
+# held back after a failed build: the input that failed itself, not what
+# depends on it, and never what everything else is built on
+source "$2"
+cat > build.log <<'LOG'
+error: Cannot build '/nix/store/w7ibymx921zrnl64n4kqafkxfnbvpvv5-noctalia-5.8.0.drv'.
+       Reason: builder failed with exit code 1.
+error: Cannot build '/nix/store/r8fq2kxqxrafm1rbzaky84i42b24llfa-home-manager-path.drv'.
+       Reason: 1 dependency failed.
+LOG
+test "$(culprit build.log home nixpkgs mango noctalia)" = noctalia
+if culprit build.log home nixpkgs mango; then exit 1; fi
+cat > build.log <<'LOG'
+error: Cannot build '/nix/store/r8fq2kxqxrafm1rbzaky84i42b24llfa-home-manager-path.drv'.
+       Reason: builder failed with exit code 25.
+LOG
+if culprit build.log home nixpkgs noctalia; then exit 1; fi

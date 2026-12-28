@@ -43,7 +43,7 @@ lib.mapAttrs' (
 // {
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) dotnix-key usb-stick;
   updates = pkgs.runCommand "update-tests" { } ''
-    bash ${./updates.sh} ${../home/desktop/updates/apply.sh}
+    bash ${./updates.sh} ${../home/desktop/updates/apply.sh} ${../home/desktop/updates/culprit.sh}
     touch $out
   '';
   mermaid = pkgs.runCommand "mermaid-tests" { } ''

@@ -90,6 +90,9 @@ let
         echo checking > "$state/phase"
         trap 'rm -f "$state/phase"' RETURN
         date +%s > "$state/last-check"
+        # a build that can't be applied any more only kept a second system in
+        # the store
+        [ -e "$state/ready" ] || rm -f "$state/system" "$state/home"
 
         # the flake as it is now (tracked and new files, no .git), newest
         # inputs except the ones on hold
@@ -97,8 +100,38 @@ let
         mkdir -p "$stage"
         git -C "$flake" ls-files -co --exclude-standard -z | tar -C "$flake" --null -T - -cf - | tar -C "$stage" -xf -
         sha256sum "$stage/flake.nix" "$stage/flake.lock" | cut -d' ' -f1 > "$state/base"
+
+        # one input that doesn't build (a patch of ours that no longer applies)
+        # is held back and the rest tried again: it doesn't stop them all
+        local hold=$hold held="" outcome=failed bad names=""
+        while [ "$outcome" = failed ]; do
+          outcome=built
+          attempt "''${1:-}"
+          [ "$outcome" = failed ] || break
+          # shellcheck disable=SC2046
+          if bad=$(culprit "$state/build.log" $(cut -f1 "$state/changes")); then
+            say "held back: $bad does not build"
+            hold="$hold $bad" held="$held $bad"
+          else
+            rm -f "$state/ready" "$state/system" "$state/home"
+            echo failed > "$state/result"
+            say "does not build: $names (log: flake-updates log)"
+            if [ "''${1:-}" = --background ] && ! cmp -s "$stage/flake.lock" "$state/failed.lock" 2>/dev/null; then
+              cp "$stage/flake.lock" "$state/failed.lock"
+              if [ "$(notify_send -A show="Details" "Updates are stuck" \
+                "The newest inputs don't build: nothing updates until that's fixed")" = show ]; then panel; fi
+            fi
+            break
+          fi
+        done
+      }
+
+      # the staged flake with the newest of the inputs not on hold, built;
+      # outcome=failed when it doesn't build
+      attempt() {
+        local update=() kernel action i
+        cp "$flake/flake.nix" "$flake/flake.lock" "$stage/"
         newest_versions
-        local update=()
         for i in $(inputs); do
           case " $hold " in *" $i "*) ;; *) update+=("$i") ;; esac
         done
@@ -109,9 +142,9 @@ let
         fi
         changes "$flake/flake.lock" "$stage/flake.lock" > "$state/changes"
         if [ ! -s "$state/changes" ]; then
-          say "up to date"
+          say "up to date''${held:+ (held back:$held)}"
           echo up-to-date > "$state/result"
-          rm -f "$state/ready"
+          rm -f "$state/ready" "$state/system" "$state/home"
           return 0
         fi
         pretty "$state/changes"
@@ -156,33 +189,32 @@ let
           grep -E "evaluation warning|^warning:|trace: warning" "$state/build.log" |
             grep -v "Git tree .* is dirty" | sed -E 's/^(evaluation warning|warning|trace: warning): ?//' |
             sort -u > "$state/warnings" || true
+          for i in $held; do
+            echo "$i held back: its newest version does not build" >> "$state/warnings"
+          done
           cp "$stage/flake.lock" "$state/ready.lock"
           cp "$stage/flake.nix" "$state/ready.flake.nix"
           cp "$state/base" "$state/ready.base"
           nix store diff-closures /run/current-system "$state/system" > "$state/diff" || rm -f "$state/diff"
           date +%F > "$state/ready"
           echo ready > "$state/result"
-          say "ready: $names"
+          say "ready: $names''${held:+ (held back:$held)}"
           if [ "$mode" = auto ]; then
             apply --auto
           elif [ "''${1:-}" = --background ]; then
-            action=$(notify_send -A apply="Apply" -A show="Details" "Update ready" "Built: $names")
+            action=$(notify_send -A apply="Apply" -A show="Details" "Update ready" \
+              "Built: $names''${held:+. Held back, does not build:$held}")
             case "$action" in
               apply) apply ;;
               show) panel ;;
             esac
           fi
         else
-          rm -f "$state/ready"
-          echo failed > "$state/result"
-          say "does not build: $names (log: flake-updates log)"
-          if [ "''${1:-}" = --background ] && ! cmp -s "$stage/flake.lock" "$state/failed.lock" 2>/dev/null; then
-            cp "$stage/flake.lock" "$state/failed.lock"
-            notify_send -u low "Update skipped" "The newest inputs don't build yet; nothing changed"
-          fi
+          outcome=failed
         fi
       }
 
+      ${builtins.readFile ./culprit.sh}
       ${builtins.readFile ./apply.sh}
 
       status_json() {
