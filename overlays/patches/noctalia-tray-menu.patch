@@ -29,7 +29,7 @@ index 69db224..72f1fad 100644
 +        if (!m_trayService->itemUsesDBusMenu(item.id)) {
 +          return "error: tray item has no menu\n";
 +        }
-+        m_trayService->requestMenuToggle(item.id, 1.0F);
++        m_trayService->requestMenuToggle(item.id);
 +        return "ok\n";
 +      }
 +    }
