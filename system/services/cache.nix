@@ -48,6 +48,8 @@ in
       "mbrola-voices" # speech synthesis voices (~590 MB)
       "index-x86_64-linux" # nix-index's database (~110 MB)
       "t1-256x10-distilled-swa-2432500.pb.gz" # lc0's network (~40 MB)
+      "brave" # upstream's binary, a copy per theme (~1 GB)
+      "grok-build" # upstream's binary (~80 MB)
     ];
 
     assertions = [
