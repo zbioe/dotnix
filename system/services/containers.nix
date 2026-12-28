@@ -16,6 +16,12 @@ let
       "1.1.1.1"
       "8.8.8.8"
     ];
+    # the build cache grew to 54 GB on its own
+    builder.gc = {
+      enabled = true;
+      defaultReservedSpace = "10GB";
+      defaultMaxUsedSpace = "20GB";
+    };
   };
 in
 {

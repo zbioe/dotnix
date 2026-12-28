@@ -20,6 +20,7 @@
     ./command
     ./focus
     ./kdeconnect.nix
+    ./disk-alert.nix
     ./wayvnc.nix
     ./displays.nix
     ./activity

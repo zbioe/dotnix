@@ -86,6 +86,8 @@
       command.enable = true;
       # do not disturb by itself, the next calendar event in the bar
       focus.enable = true;
+      # at 80, 90 and 95% of the disk
+      diskAlert.enable = true;
     };
   };
 
