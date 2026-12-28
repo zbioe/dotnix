@@ -22,6 +22,9 @@ in
         enable = true;
         qemu.swtpm.enable = true;
       };
+      # the Cloud Hypervisor driver: unused here (QEMU's is another daemon),
+      # and it brings a package with an open advisory (GHSA-v7p5-939x-236r)
+      systemd.services.virtchd.enable = false;
       # its stop messages would land over the shutdown splash
       systemd.services.libvirt-guests.serviceConfig.StandardOutput = "journal";
       virtualisation.spiceUSBRedirection.enable = true;
