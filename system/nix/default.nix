@@ -36,9 +36,9 @@ in
       auto-optimise-store = true;
       builders-use-substitutes = true;
     };
+    # (no keep-outputs: it kept the compilers and build inputs of everything
+    # installed, some 40 GB)
     extraOptions = ''
-      keep-outputs = true
-      keep-derivations = true
       tarball-ttl = 900
     '';
   };
