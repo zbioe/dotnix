@@ -1,0 +1,52 @@
+# The newest inputs, tried here every week before any host sees them: the
+# packages no public cache has are built and pushed to zbioe.cachix.org, the
+# hosts evaluated, and the lock that passed goes to the `updates` branch,
+# where flake-updates (home/desktop/updates) takes it, with nothing left to
+# compile there. An input that doesn't build is held back and the rest moves
+# on; the run then fails, which is what sends the mail
+name: updates
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: updates
+
+jobs:
+  updates:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v17
+        with:
+          name: zbioe
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Newest inputs that build
+        run: .github/update-inputs.sh
+      - name: To the updates branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B updates
+          git add flake.nix flake.lock held-back
+          git commit -m "update inputs"
+          git push --force origin updates
+          # the VM tests with them (a push from here doesn't start a workflow)
+          gh workflow run check --ref updates
+      - name: Held back
+        run: |
+          if [ -s held-back ]; then
+            echo "::error::held back, does not build: $(paste -sd' ' held-back)"
+            exit 1
+          fi

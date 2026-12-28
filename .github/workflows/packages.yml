@@ -1,5 +1,5 @@
 # The packages of the hosts that no public cache has (ours, patched or too
-# new: noctalia, mango, ai-memory, foot, shikane, kdeconnect), built here and pushed to zbioe.cachix.org
+# new: .github/build-packages.sh), built here and pushed to zbioe.cachix.org
 # so `rebuild` downloads them instead of compiling them on the laptop
 name: packages
 
@@ -12,6 +12,7 @@ on:
       - system/desktop/mango.nix
       - home/dev/ai-memory.nix
       - home/desktop/kdeconnect.nix
+      - .github/build-packages.sh
       - .github/workflows/packages.yml
   workflow_dispatch:
 
@@ -27,12 +28,4 @@ jobs:
           name: zbioe
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Build them
-        run: |
-          mapfile -t ours < <(nix eval --raw .#homeConfigurations.te.config.home.packages --apply \
-            'ps: builtins.concatStringsSep "\n" (map (p: p.drvPath + "^out") (builtins.filter
-              (p: builtins.match "(ai-memory|foot|shikane|kdeconnect-kde)-.*" (p.name or "") != null) ps))')
-          [ "${#ours[@]}" -eq 4 ]
-          nix build -L --no-link --print-out-paths \
-            .#homeConfigurations.te.config.programs.noctalia.package \
-            .#nixosConfigurations.te.config.programs.mango.package \
-            "${ours[@]}"
+        run: .github/build-packages.sh
