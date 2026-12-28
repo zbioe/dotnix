@@ -8,6 +8,7 @@
   ...
 }:
 let
+  cfg = config.dotnix.desktop.updates;
   flakeUpdates = pkgs.writeShellApplication {
     name = "flake-updates";
     runtimeInputs = with pkgs; [
@@ -29,6 +30,8 @@ let
       host=$(hostname -s)
       state=${config.xdg.stateHome}/flake-updates
       stage=$state/flake
+      # the repository whose `updates` branch has the lock its CI tried
+      ci=${lib.optionalString (cfg.ci != null) cfg.ci}
       mkdir -p "$state"
 
       # settings (written by `set` only, so sourcing them is safe)
@@ -74,15 +77,27 @@ let
       }
       inputs() { jq -r '.nodes.root.inputs | keys[]' "$flake/flake.lock"; }
 
-      # inputs locked to one version's URL (proton-pass): moved in the staged
-      # flake.nix to the newest stable one, so `nix flake update` locks it
-      newest_versions() {
+      # the newest of the inputs not on hold, into the staged flake
+      newest() {
+        local update=() i
+        case " $hold " in *" proton-pass "*) ;; *) newest_proton_pass "$stage/flake.nix" ;; esac
+        for i in $(inputs); do
+          case " $hold " in *" $i "*) ;; *) update+=("$i") ;; esac
+        done
+        nix flake update --flake "path:$stage" "''${update[@]}" 2>"$state/update.log"
+      }
+
+      # or those the CI built already, so nothing is compiled here
+      newest_from_ci() {
+        local from=https://raw.githubusercontent.com/$ci/updates url i
+        curl -sf "$from/flake.lock" -o "$state/ci.lock" &&
+          ci_lock "$state/ci.lock" "$flake/flake.lock" "$hold" > "$stage/flake.lock" || return 1
+        for i in $(curl -sf "$from/held-back" || true); do
+          case " $held " in *" $i "*) ;; *) held="$held $i" ;; esac
+        done
         case " $hold " in *" proton-pass "*) return 0 ;; esac
-        local url
-        url=$(curl -sf https://proton.me/download/PassDesktop/linux/x64/version.json |
-          jq -r '[.Releases[] | select(.CategoryName == "Stable")][0].File[].Url | select(endswith("_amd64.deb"))') || return 0
-        [[ $url =~ ^https://proton\.me/download/pass/linux/proton-pass_[0-9.]+_amd64\.deb$ ]] || return 0
-        sed -i -E "s|https://proton\.me/download/pass/linux/proton-pass_[0-9.]+_amd64\.deb|$url|" "$stage/flake.nix"
+        url=$(curl -sf "$from/flake.nix" | grep -oE "$proton_pass_url" | head -n1) || return 0
+        sed -i -E "s|$proton_pass_url|$url|" "$stage/flake.nix"
       }
 
       check() {
@@ -129,13 +144,10 @@ let
       # the staged flake with the newest of the inputs not on hold, built;
       # outcome=failed when it doesn't build
       attempt() {
-        local update=() kernel action i
+        local kernel action i from=newest
+        if [ -n "$ci" ]; then from=newest_from_ci; fi
         cp "$flake/flake.nix" "$flake/flake.lock" "$stage/"
-        newest_versions
-        for i in $(inputs); do
-          case " $hold " in *" $i "*) ;; *) update+=("$i") ;; esac
-        done
-        if ! nix flake update --flake "path:$stage" "''${update[@]}" 2>"$state/update.log"; then
+        if ! "$from"; then
           say "could not check (offline?)"
           echo offline > "$state/result"
           return 0
@@ -215,6 +227,8 @@ let
       }
 
       ${builtins.readFile ./culprit.sh}
+      ${builtins.readFile ./proton-pass.sh}
+      ${builtins.readFile ./ci-lock.sh}
       ${builtins.readFile ./apply.sh}
 
       status_json() {
@@ -248,7 +262,8 @@ let
         case $interval in
           daily) every=86400 ;;
           monthly) every=2592000 ;;
-          *) every=604800 ;;
+          # (the CI's come once a week, on its own day)
+          *) if [ -n "$ci" ]; then every=86400; else every=604800; fi ;;
         esac
         [ $(($(date +%s) - last)) -ge "$every" ]
       }
@@ -266,7 +281,7 @@ let
         apply) apply ;;
         status)
           if [ "''${2:-}" = --json ]; then status_json; else
-            echo "enabled $enabled · notify $notify · mode $mode · every $interval · hold: ''${hold:-none}"
+            echo "enabled $enabled · notify $notify · mode $mode · every $interval · hold: ''${hold:-none}''${ci:+ · from the CI of $ci}"
             echo "last: $(cat "$state/result" 2>/dev/null || echo never)$([ -f "$state/last-check" ] && date -d "@$(cat "$state/last-check")" '+ (%F %R)')"
             [ -s "$state/changes" ] && pretty "$state/changes"
           fi
@@ -312,6 +327,16 @@ in
 {
   options.dotnix.desktop.updates.enable = lib.mkEnableOption "`flake-updates`" // {
     default = osConfig.dotnix.core.updates.enable;
+  };
+  options.dotnix.desktop.updates.ci = lib.mkOption {
+    type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+");
+    default = null;
+    example = "zbioe/dotnix";
+    description = ''
+      GitHub repository whose `updates` branch has the inputs its CI tried and
+      built (.github/workflows/updates.yml): taken from there instead of
+      looking for newer ones here. null looks here.
+    '';
   };
 
   config = lib.mkIf config.dotnix.desktop.updates.enable {

@@ -67,3 +67,16 @@ error: Cannot build '/nix/store/r8fq2kxqxrafm1rbzaky84i42b24llfa-home-manager-pa
        Reason: builder failed with exit code 25.
 LOG
 if culprit build.log home nixpkgs noctalia; then exit 1; fi
+
+# the CI's lock over ours: newer inputs come in, a newer one of ours and those
+# on hold stay, and one only we have is left for nix to add
+source "$3"
+input() { printf '{"locked":{"lastModified":%s,"rev":"%s"},"original":{"repo":"%s"}}' "$1" "$2" "$2"; }
+lock() { printf '{"nodes":{"root":{"inputs":%s},%s}}' "$1" "$2"; }
+lock '{"nixpkgs":"nixpkgs","chix":"chix","mango":"mango_2","ours":"ours"}' \
+  "\"nixpkgs\":$(input 10 old),\"chix\":$(input 30 pushed),\"mango_2\":$(input 10 held),\"ours\":$(input 5 ours)" > ours.lock
+lock '{"nixpkgs":"nixpkgs","chix":"chix","mango":"mango"}' \
+  "\"nixpkgs\":$(input 20 new),\"chix\":$(input 20 older),\"mango\":$(input 20 newer)" > ci.lock
+ci_lock ci.lock ours.lock "mango" > merged.lock
+test "$(jq -r '[.nodes[.nodes.root.inputs[]].locked.rev] | join(",")' merged.lock)" = new,pushed,held
+if ci_lock /dev/null ours.lock "" | jq -e .nodes; then exit 1; fi

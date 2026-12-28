@@ -81,6 +81,8 @@
       };
       wifi.enable = true;
       pass.enable = true;
+      # built and tried by the CI first, so nothing is compiled here
+      updates.ci = "zbioe/dotnix";
       rebuild.enable = true;
       # the leader menu (Super+D) and the launcher's /do, /bt, /f, /run
       command.enable = true;

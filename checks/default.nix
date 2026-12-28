@@ -42,8 +42,8 @@ lib.mapAttrs' (
 ) self.homeConfigurations
 // {
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) dotnix-key usb-stick;
-  updates = pkgs.runCommand "update-tests" { } ''
-    bash ${./updates.sh} ${../home/desktop/updates/apply.sh} ${../home/desktop/updates/culprit.sh}
+  updates = pkgs.runCommand "update-tests" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    bash ${./updates.sh} ${../home/desktop/updates/apply.sh} ${../home/desktop/updates/culprit.sh} ${../home/desktop/updates/ci-lock.sh}
     touch $out
   '';
   mermaid = pkgs.runCommand "mermaid-tests" { } ''
