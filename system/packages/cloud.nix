@@ -21,6 +21,8 @@ in
   options.dotnix.packages.cloud = dotlib.mkPackages "cloud and infrastructure tools";
 
   config = lib.mkIf cfg.enable {
+    # Cloudflare's cf sends usage data unless told not to
+    environment.variables.CF_SEND_TELEMETRY = "false";
     environment.systemPackages = dotlib.packagesOf cfg (
       with pkgs;
       [
@@ -35,6 +37,7 @@ in
         azure-cli # Azure
         google-cloud-sdk # Google Cloud
         oci-cli # Oracle Cloud
+        unstable.cf # Cloudflare, the whole API and Workers (after wrangler)
 
         # kubernetes
         kubectl # kubernetes cli
