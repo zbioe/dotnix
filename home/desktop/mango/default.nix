@@ -336,6 +336,8 @@ in
 
     wayland.windowManager.mango = {
       enable = true;
+      # the one running (system/desktop/mango.nix), not a second build
+      inherit (osConfig.programs.mango) package;
       systemd.enable = false; # uwsm handles the session (system/desktop)
 
       topPrefixes = [ "source" ];

@@ -4,11 +4,14 @@
   config,
   lib,
   pkgs,
-  noctalia,
   ...
 }:
 let
-  catalog = import ./catalog.nix { inherit pkgs noctalia; };
+  # (the patched one in use: upstream's would be compiled for its font alone)
+  catalog = import ./catalog.nix {
+    inherit pkgs;
+    noctalia = pkgs.noctalia-shell;
+  };
 in
 {
   options.dotnix.theme.icons = {
