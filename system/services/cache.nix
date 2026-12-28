@@ -62,6 +62,9 @@ in
 
     systemd.services.cachix-push = {
       description = "Push the current system and home to zbioe.cachix.org";
+      # the new profile starts it before the switch gets to it: restarted, the
+      # switch would wait for the whole upload (8 minutes, 2026-12-28)
+      restartIfChanged = false;
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       serviceConfig = {
