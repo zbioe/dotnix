@@ -16,6 +16,13 @@ let
   # logs in): `keep` copies its contents over (reflinks, no extra space),
   # otherwise it starts empty
   excludeScript = ''
+    # a switch starts this too, with Docker or a VM still writing to the old
+    # directory: only at boot, before logins
+    if systemctl is-active --quiet systemd-user-sessions.service; then
+      echo "snapshot-exclude: sessions are up, left for the next boot"
+      exit 0
+    fi
+
     exclude() {
       local dir=$1 keep=$2 new="$1.subvol-new" old="$1.subvol-old"
       # an earlier run stopped between its two renames

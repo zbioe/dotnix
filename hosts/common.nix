@@ -98,6 +98,16 @@
       ".local/share/protonmail"
       "Downloads"
       "android"
+      # containers and VM disks: local only, rebuilt or pulled again
+      ".local/share/docker"
+      ".local/share/containers"
+      "**/*.qcow2"
+    ];
+    # rewritten all day: under hourly snapshots each rewrite kept its old
+    # blocks (2026-12: VM disks and Docker filled the disk, 284 GB held)
+    storage.snapshots.exclude = [
+      { path = ".local/share/docker"; }
+      { path = ".local/share/containers"; }
     ];
 
     services = {
