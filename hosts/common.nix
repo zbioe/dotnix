@@ -104,7 +104,7 @@
       "**/*.qcow2"
     ];
     # rewritten all day: under hourly snapshots each rewrite kept its old
-    # blocks (2026-12: VM disks and Docker filled the disk, 284 GB held)
+    # blocks (2026-12: VM disks and Docker filled the disk, some 200 GB held)
     storage.snapshots.exclude = [
       { path = ".local/share/docker"; }
       { path = ".local/share/containers"; }
