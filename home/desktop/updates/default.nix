@@ -267,7 +267,7 @@ let
         status)
           if [ "''${2:-}" = --json ]; then status_json; else
             echo "enabled $enabled · notify $notify · mode $mode · every $interval · hold: ''${hold:-none}"
-            echo "last: $(cat "$state/result" 2>/dev/null || echo never)$([ -f "$state/last-check" ] && date -d "@$(cat "$state/last-check")" ' (%F %R)')"
+            echo "last: $(cat "$state/result" 2>/dev/null || echo never)$([ -f "$state/last-check" ] && date -d "@$(cat "$state/last-check")" '+ (%F %R)')"
             [ -s "$state/changes" ] && pretty "$state/changes"
           fi
           ;;
