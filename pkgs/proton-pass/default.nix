@@ -13,7 +13,11 @@ let
     ''
   );
 in
-proton-pass.overrideAttrs {
+proton-pass.overrideAttrs (old: {
   inherit version src;
   unpackPhase = "dpkg-deb --fsys-tarfile $src | tar -x --no-same-permissions --no-same-owner";
-}
+  # its main script is index.cjs since 1.46, index.js in nixpkgs' version
+  preInstall =
+    builtins.replaceStrings [ "tmp/.webpack/main/index.js" ] [ "tmp/.webpack/main/index.*js" ]
+      old.preInstall;
+})
