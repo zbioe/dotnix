@@ -72,12 +72,20 @@ in
         exec {events}< <(exec inotifywait -m -e close_write,moved_to --format %f $out 2>&1)
         watch=$!
         until [ "$name" = "Watches established." ]; do read -r name <&"$events"; done
-        brave --headless=new --no-sandbox --disable-gpu --user-data-dir=$PWD/profile \
-          --no-first-run --load-extension=$out \
-          --disable-features=DisableLoadExtensionCommandLineSwitch about:blank >/dev/null 2>&1 &
-        while read -r -t 60 name <&"$events" && [ "$name" != "Cached Theme.pak" ]; do :; done
-        kill $! $watch || true
-        wait || true
+        # with a dozen of these at once one Brave now and then exits before it
+        # writes the pack: again, on a new profile
+        for try in 1 2 3; do
+          brave --headless=new --no-sandbox --disable-gpu --user-data-dir=$PWD/profile-$try \
+            --no-first-run --load-extension=$out \
+            --disable-features=DisableLoadExtensionCommandLineSwitch about:blank >/dev/null 2>&1 &
+          brave=$!
+          while read -r -t 60 name <&"$events" && [ "$name" != "Cached Theme.pak" ]; do :; done
+          kill $brave 2>/dev/null || true
+          wait $brave || true
+          [ ! -s "$out/Cached Theme.pak" ] || break
+          echo "brave-theme: no theme pack (try $try)"
+        done
+        kill $watch || true
         [ -s "$out/Cached Theme.pak" ] || { echo "brave-theme: no theme pack" >&2; exit 1; }
         # the address bar dropdown's window (omnibox_background, color 10)
         # shows only at its corners, where Brave rounds it less than the page
