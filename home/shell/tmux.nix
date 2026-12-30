@@ -209,6 +209,8 @@ in
       set -as terminal-features 'xterm-kitty:RGB:clipboard:usstyle:hyperlinks'
       set -as terminal-features 'xterm-ghostty:RGB:clipboard:usstyle:hyperlinks'
       set -g allow-passthrough on
+      # Claude Code keeps to 256 colors in tmux unless told otherwise
+      set-environment -g CLAUDE_CODE_TMUX_TRUECOLOR 1
 
       # Color
       set -g status-bg black
