@@ -13,6 +13,9 @@ let
   dev = config.dotnix.dev;
   home = config.home.homeDirectory;
   workDir = "${home}/.claude-work";
+  # `claude update` rewrites ~/.local/bin/claude, so the wrapper lives in a
+  # directory of its own, ahead of it in PATH
+  wrapperDir = "${config.xdg.dataHome}/claude-wrapper/bin";
 
   claude = pkgs.writeShellApplication {
     name = "claude";
@@ -25,11 +28,21 @@ let
           case "$PWD/" in
             "$dir"/*)
               export CLAUDE_CONFIG_DIR=${workDir}
+              # a token in the environment wins over the /login of the work account
+              unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY
               break
               ;;
           esac
         done < "$list"
       fi
+      # the native install, which updates itself; nixpkgs' when there is none.
+      # Only a real version counts, so a link back to this script can't loop
+      native=$(readlink -f "$HOME/.local/bin/claude" || true)
+      case "$native" in
+        "$HOME"/.local/share/claude/versions/*)
+          [ -x "$native" ] && exec "$HOME/.local/bin/claude" "$@"
+          ;;
+      esac
       exec ${lib.getExe unstable.claude-code} "$@"
     '';
   };
@@ -41,6 +54,9 @@ in
   config = lib.mkIf dev.claude.enable {
     # ahead of the system's claude in PATH
     home.packages = [ claude ];
+    # and ahead of the native install's
+    home.file."${wrapperDir}/claude".source = lib.getExe claude;
+    home.sessionPath = lib.mkBefore [ wrapperDir ];
     # the same global instructions for both accounts
     home.activation.claudeWorkInstructions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       mkdir -p ${workDir}
