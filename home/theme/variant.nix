@@ -349,7 +349,7 @@ let
     jump_label_decorate_border_color=0x${base0D}ff
   '';
   # NixOS snowflake art in the theme colors (shared with the boot screens)
-  inherit (import ./art.nix { inherit pkgs lib colors; }) wallpaper;
+  inherit (import ./art.nix { inherit pkgs lib colors; }) wallpaper mix;
   fishColors = with colors; ''
     set -g fish_color_autosuggestion ${base03}
     set -g fish_color_cancel -r
@@ -780,6 +780,16 @@ pkgs.runCommandLocal "theme-${id}" { } ''
   ${ghosttyConf}
   EOF
   cp ${alacrittyToml} $out/alacritty.toml
+  cp ${
+    import ./claude.nix {
+      inherit
+        pkgs
+        c
+        mix
+        mode
+        ;
+    }
+  } $out/claude.json
   cat > $out/discord.css <<'EOF'
   ${discordCss}
   EOF

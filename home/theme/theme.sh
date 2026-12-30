@@ -110,6 +110,18 @@ discord_css() {
   fi
 }
 
+# Claude Code, both accounts (it watches the folder; picked once in /theme);
+# a real file, replaced: open sessions reread it
+claude_theme() {
+  local dir
+  for dir in "$HOME/.claude" "$HOME/.claude-work"; do
+    [ -d "$dir" ] || continue
+    mkdir -p "$dir/themes"
+    cat "$state/current/claude.json" > "$dir/themes/.dotnix.$$"
+    mv -f "$dir/themes/.dotnix.$$" "$dir/themes/dotnix.json"
+  done
+}
+
 # kitty/ghostty: reload config (open windows already got the palette)
 reload_terminals() {
   pkill -USR1 -f '^([^ ]*/)?\.?kitty(-wrapped)?( |$)' || true
@@ -155,6 +167,7 @@ apply() {
 
   qt_conf
   discord_css
+  claude_theme
   reload_terminals
 
   # mango session: border colors; noctalia: palette and mode
